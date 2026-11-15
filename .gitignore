@@ -4,19 +4,15 @@
 .vscode/launch.json
 .vscode/ipch
 venv
-lib
 
 
 # Secrets and generated files
 include/secrets.h
 __pycache__/
 *.pyc
-models/
+# 3D sheep model is committed (moving between machines); big phone models stay out
+android/models/
 
-# Converted 3D model (scripts/glb_to_model.py): personal, not committed
-src/model_data.c
-src/model_data.h
-src/model_data_texture.png
 
 # Generated from src/amap_companion.html with the real keys filled in
 src/amap_companion_html.h
@@ -27,3 +23,8 @@ android/.tools/
 android/local.properties
 android/app/build/
 android/app/src/main/assets/index.html
+
+tools/preview/out/
+tools/preview/preview
+tools/preview/*.o
+sheep-app/app/build/

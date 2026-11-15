@@ -1,0 +1,32 @@
+{
+  "_comment": "Face features in model coordinates seen from the front (x right of the image, y up). Measured on the front face image.",
+  "eyes": [
+    {
+      "x": -0.131,
+      "y": 1.0375,
+      "rx": 0.074,
+      "ry": 0.074
+    },
+    {
+      "x": 0.131,
+      "y": 1.0375,
+      "rx": 0.074,
+      "ry": 0.074
+    }
+  ],
+  "nose": {
+    "x": 0.0,
+    "y": 0.95
+  },
+  "mouth": {
+    "x": 0.0,
+    "y": 0.831,
+    "w": 0.072
+  },
+  "line_color": [
+    55,
+    38,
+    32
+  ],
+  "rig": {}
+}
