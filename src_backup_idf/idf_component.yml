@@ -1,0 +1,15 @@
+dependencies:
+  idf: ">=5.3"
+  lvgl/lvgl:
+    version: "9.5.0"
+    public: true
+  espressif/esp_codec_dev:
+    version: "~1.5"
+    public: true
+  espressif/esp_lcd_panel_io_additions:
+    version: "^1.0.0"
+  espressif/esp_lcd_touch_ft5x06:
+    version: "*"
+  waveshare/esp_lcd_sh8601:
+    version: "*"
+

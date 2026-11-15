@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// Keys are not kept in git: they come from the firmware's include/secrets.h (QWEN_API_KEY, and the
+// optional ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID for the sheep's own voice).
+def secretsFile = file("$rootDir/../include/secrets.h")
+def secret = { String name ->
+    def m = secretsFile.exists() ? (secretsFile.text =~ /#define\s+$name\s+"([^"]*)"/) : null
+    // not "m && m.find()": a Matcher's truth test already calls find(), the second one finds nothing
+    if (m == null || !m.find()) return ''
+    return m.group(1)
+}
+
+android {
+    namespace 'com.charactertwin.sheep'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.charactertwin.sheep'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+        ndk { abiFilters 'arm64-v8a' }               // phones only: keeps the APK small
+    }
+
+    sourceSets {
+        main.java.srcDirs += "$buildDir/generated/secrets"
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    // Offline speech recognition (the same library as livetranslateRyzobee). Not in git (49 MB):
+    // read from the livetranslate copy in android/app/libs (see README).
+    implementation files("$rootDir/../android/app/libs/sherpa-onnx-2.0.1.aar")
+    testImplementation 'junit:junit:4.13.2'
+}
+
+// Secrets.kt in build/ (git-ignored). Kotlin, not BuildConfig: a Java source would need jlink, which
+// the JDK on this machine does not have.
+tasks.register('genSecrets') {
+    def out = file("$buildDir/generated/secrets/com/charactertwin/sheep/Secrets.kt")
+    def names = ['QWEN_API_KEY', 'ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID']
+    names.each { inputs.property(it, secret(it)) }
+    outputs.file out
+    doLast {
+        def esc = { String v -> v.replace('\\', '\\\\').replace('"', '\\"').replace('$', '\\$') }
+        out.parentFile.mkdirs()
+        out.text = "package com.charactertwin.sheep\n\ninternal object Secrets {\n" +
+            names.collect { "    const val ${it} = \"${esc(secret(it))}\"\n" }.join('') + "}\n"
+    }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'genSecrets' }
