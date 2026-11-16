@@ -14,7 +14,8 @@ static int       s_bone0 = 0;
 static int       s_joint[J_COUNT];                  /* r3d bone per logical joint, -1 = the model has none */
 static int       s_bubble = -1, s_brow[2] = { -1, -1 }, s_tear[2] = { -1, -1 }, s_sweat = -1, s_drool = -1;
 static uint16_t *s_tex = NULL;                      /* RAM copy of the texture: face patches are copied into it */
-static int       s_eye_cur = -1, s_mouth_cur = -1;
+static int       s_eye_cur = -1, s_brow_cur = -1, s_mouth_cur = -1;
+static int       s_force[3] = { -1, -1, -1 };      /* eye, brow, mouth forced (tests, preview); -1 = auto */
 
 #ifndef SHEEP_MDL_RIG
 /* Until the converter frees the arms from the body wool, big arm angles pull the wool out. */
@@ -34,15 +35,31 @@ static void apply_patches(const sheep_mdl_patch_t *p, int n, int variant)
 }
 #endif
 
-/** Eyes: 0 open, 1 half, 2 closed, 3 happy. Mouth: 0 closed, 1 half, 2 open, 3 "O", 4 smile. */
-static void set_face(int eye, int mouth)
+/** The face pictures (scripts/glb_to_model.py EYE_/BROW_/MOUTH_VARIANTS; enum in sheep_model.h). */
+static void set_face(int eye, int brow, int mouth)
 {
 #ifdef SHEEP_MDL_FACE
+    if (s_force[0] >= 0) eye = s_force[0];
+    if (s_force[1] >= 0) brow = s_force[1];
+    if (s_force[2] >= 0) mouth = s_force[2];
+    if (eye >= SHEEP_MDL_EYE_VARIANTS) eye = 0;
+    if (mouth >= SHEEP_MDL_MOUTH_VARIANTS) mouth = 0;
     if (eye != s_eye_cur)     { apply_patches(sheep_mdl_eye_patch, SHEEP_MDL_EYE_PATCHES, eye);       s_eye_cur = eye; }
+#ifdef SHEEP_MDL_BROW_VARIANTS
+    if (brow >= SHEEP_MDL_BROW_VARIANTS) brow = 0;
+    if (brow != s_brow_cur)   { apply_patches(sheep_mdl_brow_patch, SHEEP_MDL_BROW_PATCHES, brow);    s_brow_cur = brow; }
+#else
+    (void)brow;
+#endif
     if (mouth != s_mouth_cur) { apply_patches(sheep_mdl_mouth_patch, SHEEP_MDL_MOUTH_PATCHES, mouth); s_mouth_cur = mouth; }
 #else
-    (void)eye; (void)mouth;
+    (void)eye; (void)brow; (void)mouth;
 #endif
+}
+
+void sheep_model_force_face(int eye, int brow, int mouth)
+{
+    s_force[0] = eye; s_force[1] = brow; s_force[2] = mouth;
 }
 
 /** A small sphere on its own bone, scaled to nothing when off. */
@@ -110,6 +127,18 @@ bool sheep_model_build(int screen_w, int screen_h)
             r3d_ellipsoid(MB(CHEST), wool, c, r, NULL, 6, 10, -90, false);
         }
     }
+#ifdef SHEEP_MDL_PALM_RGB
+    /* palms: Meshy curled the hands into loose rings, so with the arm up you saw through the hand.
+       A skin-coloured palm on each hand bone fills it (centre and size measured by the converter). */
+    {
+        const int skin = r3d_material(SHEEP_MDL_PALM_RGB, true);
+        for (int i = 0; i < 2; i++) {
+            const float c[3] = { SHEEP_MDL_PALM_X(i), SHEEP_MDL_PALM_Y(i), SHEEP_MDL_PALM_Z(i) };
+            const float r[3] = { SHEEP_MDL_PALM_RX(i), SHEEP_MDL_PALM_RY(i), SHEEP_MDL_PALM_RZ(i) };
+            r3d_ellipsoid(i == 0 ? MB(HAND_L) : MB(HAND_R), skin, c, r, NULL, 6, 10, -90, false);
+        }
+    }
+#endif
 #endif
 #ifdef SHEEP_MDL_FACE
     const float nx = SHEEP_MDL_NOSE_X, ny = SHEEP_MDL_NOSE_Y, nz = SHEEP_MDL_NOSE_Z;
@@ -126,8 +155,8 @@ bool sheep_model_build(int screen_w, int screen_h)
     s_sweat = part(MB(HEAD), 0x9AD4FF, SHEEP_MDL_EYE_X(1) + 0.11f, SHEEP_MDL_EYE_Y(1) + 0.12f, SHEEP_MDL_EYE_Z(1) - 0.05f, 0.026f);
     s_drool = part(MB(HEAD), 0xBFE6FF, 0.035f, SHEEP_MDL_MOUTH_Y - 0.055f, nz - 0.02f, 0.018f);
 #endif
-    s_eye_cur = s_mouth_cur = -1;
-    set_face(0, 0);
+    s_eye_cur = s_brow_cur = s_mouth_cur = -1;
+    set_face(FACE_EYE_DOT, FACE_BROW_NORMAL, FACE_MOUTH_CLOSED);
     R3D_LOG("[sheep] model: %d vertices, %d triangles, %d bones\n", r3d_vert_count(), r3d_tri_count(), r3d_bone_count());
     return true;
 }
@@ -173,14 +202,15 @@ void sheep_model_apply(const ch_pose_t *p)
     }
     for (int j = J_PELVIS; j < J_COUNT; j++) pose_joint(j, p, 1, 1, 1);
 
-    /* face: pick the nearest picture the model has */
+    /* face: pick the nearest picture the model has. Like the cartoon, his eyes are small black dots;
+       the big white eyes only come for strong moments (startled, scared, food, very excited). */
     float lid = 0.5f * (v[CH_LID_L] + v[CH_LID_R]);
     int eye;
     if (lid > 0.85f) eye = 2;
     else if (v[CH_SMILE] > 0.6f && lid > 0.45f) eye = 3;
     else if (lid > 0.45f) eye = 1;
-    else eye = 0;
-    if (v[CH_WIDE] > 0.5f && lid < 0.7f) eye = 0;
+    else eye = SHEEP_MDL_EYE_VARIANTS > 4 ? 4 : 0;
+    if (v[CH_WIDE] > 0.3f && lid < 0.7f) eye = 0;
 
     int kind = (int)v[CH_MOUTH_KIND];
     float open = v[CH_MOUTH];
@@ -189,7 +219,7 @@ void sheep_model_apply(const ch_pose_t *p)
     else if (kind == VIS_O || kind == VIS_U) mouth = 3;
     else if (kind == VIS_LAUGH || open > 0.6f) mouth = (v[CH_SMILE] > 0.5f && open < 0.85f) ? 4 : 2;
     else mouth = (v[CH_SMILE] > 0.5f) ? 4 : 1;
-    set_face(eye, mouth);
+    set_face(eye, 0, mouth);
 
     /* brows: angle (+ = inner end down = angry) and height */
     for (int i = 0; i < 2; i++) {
@@ -219,7 +249,7 @@ void sheep_model_camera(float user_yaw, float t, r3d_camera_t *cam)
     cam->target[1] = (SHEEP_MDL_MIN_Y + SHEEP_MDL_MAX_Y) * 0.5f;
     cam->target[2] = 0;
     cam->dist = 5.0f;
-    cam->focal = 200.0f * cam->dist / (SHEEP_MDL_MAX_Y - SHEEP_MDL_MIN_Y);   /* ~200 px tall */
+    cam->focal = SHEEP_SIZE * 200.0f * cam->dist / (SHEEP_MDL_MAX_Y - SHEEP_MDL_MIN_Y);   /* ~170 px tall */
     cam->outline_px = 0;
 }
 

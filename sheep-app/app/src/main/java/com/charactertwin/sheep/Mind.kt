@@ -5,10 +5,8 @@ import java.util.Calendar
 /**
  * One mind for brain and body. The sheep (src/character) owns his drives: sleepy, hungry, bored,
  * fear, joy. It sends them with every status line, and this keeps the latest copy so that:
- *  - the brain knows how he feels (describe() goes into the prompt: a sleepy body gives sleepy words),
- *  - the things he does by himself (fell asleep, bored, hungry, woken up) get his own short lines,
+ *  - the agent knows how he feels (describe() is sent when a conversation starts: a sleepy body gives sleepy words),
  *  - the child's words move him while they are still being spoken (food words, 灰太狼, praise).
- * Lines carry the same tags as the brain's replies ([困:2] [打哈欠]), so body and voice stay together.
  */
 class Mind {
     @Volatile var state = "idle"           // the sheep's state: idle listen think talk sleep happy
@@ -55,23 +53,6 @@ class Mind {
             "但还是要好好回答小朋友的话。"
     }
 
-    // ------------------------------------------------------------------ his own lines
-
-    /** The line for something he did by himself, or null when he says nothing. */
-    fun lineFor(event: String): String? = when (event) {
-        "woke_grumpy" -> GRUMPY.random()
-        "woke" -> if (Math.random() < 0.5) WOKE.random() else null
-        "woke_hungry", "hungry" -> HUNGRY.random()
-        "bored" -> BORED.random()
-        else -> null
-    }
-
-    /** Lines he says unprompted are kept quiet at night (21:00-7:00): the family is sleeping. */
-    fun quietHours(): Boolean {
-        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        return h >= 21 || h < 7
-    }
-
     // ------------------------------------------------------------------ the child's words
 
     private val fired = HashSet<String>()
@@ -112,27 +93,6 @@ class Mind {
             "love" to listOf("喜欢你", "爱你", "你真棒", "好可爱", "真厉害", "好厉害"),
             "giggle" to listOf("哈哈", "好笑", "笑话"),
             "worried" to listOf("难过", "好疼", "受伤", "生病", "哭了"),
-        )
-
-        private val GRUMPY = listOf(
-            "[生气:1]啊？我没睡！[得意:1]我只是在闭目养神……",
-            "[困:2]呼……嗯？[吓一跳]我、我没睡着！我在想问题呢。",
-            "[困:2][打哈欠]哈啊～谁叫我呀？我醒着呢，醒着呢……",
-            "[生气:1]哎呀，人家刚梦到青草蛋糕……[困:1]好吧好吧，我醒了。",
-        )
-        private val WOKE = listOf(
-            "[困:1][伸懒腰]呼啊～睡得好香呀！",
-            "[开心:1]嗯～睡饱了！[舔嘴]有没有吃的呀？",
-        )
-        private val HUNGRY = listOf(
-            "[难过:1][摸肚子]肚子咕咕叫了……好想吃青草蛋糕呀～",
-            "[困:1][舔嘴]嗯……青草蛋糕的味道……好饿呀。",
-            "[难过:1]哎呀，饿得走不动了……小朋友，有好吃的吗？",
-        )
-        private val BORED = listOf(
-            "[平静:1][叹气]好无聊呀……小朋友，来陪我玩嘛～",
-            "[平静:1][挥手]喂～有人吗？懒羊羊好无聊哦。",
-            "[难过:1]一个人好没意思……你在哪儿呀？",
         )
     }
 }

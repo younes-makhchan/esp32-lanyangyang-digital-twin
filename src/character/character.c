@@ -58,7 +58,6 @@ static struct {
     float        hour_t;            /* S.t when the hour was set */
     float        last_call_bored, last_call_hungry;
     int          sleep_pending;     /* yawning before falling asleep */
-    float        next_listen_doze;
     ch_action_t  queue[2];          /* scenes to play after the current one */
     int          nq;
     uint8_t      ev[8];             /* events for the phone (ring) */
@@ -226,7 +225,6 @@ void ch_set_state(ch_state_t s)
     if (s == ST_LISTEN) {
         if (S.emo != EMO_EXCITED || was != ST_IDLE) S.inten *= 0.5f;   /* a new question: the old feeling fades */
         if (S.act && S.act_id != ACT_WAKE) S.act_ending = 1;
-        S.next_listen_doze = S.t + 5.0f;
     }
     if (s == ST_SLEEP && was != ST_SLEEP) {
         push_event(EV_ASLEEP);
@@ -234,8 +232,7 @@ void ch_set_state(ch_state_t s)
     }
     if (s == ST_THINK) {
         float r = rnd();
-        if (r < 0.45f) play(ACT_CHIN_TAP);
-        else if (r < 0.7f) play(ACT_SCRATCH_HEAD);
+        if (r < 0.4f) play(ACT_SCRATCH_HEAD);
         /* else: just the think loop (looks up) */
     }
     if (s == ST_TALK && S.act && S.act_id != ACT_WAKE) S.act_ending = 1;
@@ -253,15 +250,41 @@ void ch_set_emotion(ch_emotion_t e, float intensity)
     S.emo = e;
     S.inten = clamp01(intensity);
     float i = S.inten;
+    /* Each feeling exists once: its level plays the body that goes with it (1 = 0.35, 2 = 0.65,
+     * 3 = 0.95 from the phone). The agent picks an emotion; it never asks for these clips itself. */
+    ch_action_t body = ACT_NONE;
     switch (e) {                                         /* feelings move the drives too */
-    case EMO_SCARED:  if (S.dr[DR_FEAR] < i) S.dr[DR_FEAR] = i; bump(DR_SLEEPY, -0.2f * i); break;
-    case EMO_EXCITED: bump(DR_JOY, 0.15f * i); bump(DR_SLEEPY, -0.15f * i); break;
-    case EMO_ANGRY:   bump(DR_SLEEPY, -0.1f * i); break;
-    case EMO_HAPPY: case EMO_SHY: case EMO_SMUG: bump(DR_JOY, 0.12f * i); break;
-    case EMO_SAD:     bump(DR_JOY, -0.2f * i); break;
-    case EMO_SLEEPY:  if (S.dr[DR_SLEEPY] < 0.5f * i + 0.3f) S.dr[DR_SLEEPY] = 0.5f * i + 0.3f; break;
+    case EMO_SCARED:                                     /* 2-3: shivers */
+        if (S.dr[DR_FEAR] < i) S.dr[DR_FEAR] = i;
+        bump(DR_SLEEPY, -0.2f * i);
+        body = i >= 0.5f ? ACT_SHIVER : ACT_NONE;
+        break;
+    case EMO_EXCITED:                                    /* = happy, very */
+    case EMO_HAPPY:                                      /* 3: the giggle / belly laugh */
+        bump(DR_JOY, 0.12f * i);
+        if (e == EMO_EXCITED) bump(DR_SLEEPY, -0.15f * i);
+        body = i >= 0.8f ? ACT_LAUGH : ACT_NONE;
+        break;
+    case EMO_ANGRY:                                      /* 3: stomps */
+        bump(DR_SLEEPY, -0.1f * i);
+        body = i >= 0.8f ? ACT_STOMP : ACT_NONE;
+        break;
+    case EMO_SHY:                                        /* 2-3: blushes, looks away */
+        bump(DR_JOY, 0.12f * i);
+        body = i >= 0.5f ? ACT_SHY : ACT_NONE;
+        break;
+    case EMO_SMUG:    bump(DR_JOY, 0.12f * i); break;
+    case EMO_SAD:                                        /* 1: sighs, 3: cries */
+        bump(DR_JOY, -0.2f * i);
+        body = i >= 0.8f ? ACT_CRY : (i > 0.1f && i < 0.5f) ? ACT_SIGH : ACT_NONE;
+        break;
+    case EMO_SLEEPY:                                     /* 2-3: yawns */
+        if (S.dr[DR_SLEEPY] < 0.5f * i + 0.3f) S.dr[DR_SLEEPY] = 0.5f * i + 0.3f;
+        body = i >= 0.5f ? ACT_YAWN : ACT_NONE;
+        break;
     default: break;
     }
+    if (body != ACT_NONE && !S.act) play(body);
     if (S.state == ST_TALK) set_base(ch_clip_base(ST_TALK, e));
 }
 
@@ -289,7 +312,7 @@ void ch_request(ch_action_t a)
     touch();
     if (S.state == ST_SLEEP) { S.state = ST_IDLE; set_base(ch_clip_base(ST_IDLE, S.emo)); woken(); }
     if (a == ACT_EAT) fed();                             /* food: never too lazy for that */
-    int effort = a == ACT_JUMP || a == ACT_CHEER || a == ACT_STOMP || a == ACT_WAVE || a == ACT_STRETCH || a == ACT_POINT;
+    int effort = a == ACT_JUMP || a == ACT_CHEER || a == ACT_STOMP || a == ACT_WAVE || a == ACT_STRETCH;
     float lazy = (S.dr[DR_SLEEPY] - 0.45f) * 1.6f - 0.4f * S.dr[DR_JOY];
     if (effort && S.dr[DR_FEAR] < 0.3f && !(S.act && S.act_id == ACT_WAKE) && rnd() < lazy) {
         play(ACT_SIGH);                                  /* "哎呀…好累呀" first */
@@ -318,18 +341,15 @@ void ch_react(ch_react_t r)
         S.emo = EMO_EXCITED; S.inten = 0.7f;
         play(ACT_LICK);
         break;
-    case RE_SCARED:
-        S.emo = EMO_SCARED; S.inten = 0.8f;
-        S.dr[DR_FEAR] = 0.9f;
+    case RE_SCARED:                                      /* = scared, level 3 */
         bump(DR_SLEEPY, -0.4f);
-        play(ACT_SHIVER);
+        ch_set_emotion(EMO_SCARED, 0.9f);
         break;
-    case RE_GIGGLE:   bump(DR_JOY, 0.1f); play(ACT_LAUGH); break;
-    case RE_WORRIED:  S.emo = EMO_SAD; S.inten = 0.4f; play(ACT_SIGH); break;
+    case RE_GIGGLE:   ch_set_emotion(EMO_HAPPY, 0.95f); break;   /* = happy, level 3 */
+    case RE_WORRIED:  ch_set_emotion(EMO_SAD, 0.35f); break;      /* = sad, level 1 */
     case RE_QUESTION: play(ACT_SCRATCH_HEAD); break;
     case RE_SURPRISE: bump(DR_SLEEPY, -0.2f); play(ACT_STARTLE); break;
-    case RE_LOVE:     S.emo = EMO_SHY; S.inten = 0.7f; bump(DR_JOY, 0.3f); play(ACT_SHY); break;
-    case RE_DISGUST:  play(ACT_HEAD_SHAKE); break;
+    case RE_LOVE:     bump(DR_JOY, 0.3f); ch_set_emotion(EMO_SHY, 0.95f); break;   /* = shy, level 3 */
     default: break;
     }
     if (S.state == ST_TALK) set_base(ch_clip_base(ST_TALK, S.emo));
@@ -372,7 +392,7 @@ void ch_tap(void)
         set_base(ch_clip_base(ST_IDLE, S.emo));
         woken();
     } else if (!S.act) {
-        play(ACT_FLINCH);
+        S.nod_t = S.t;                                   /* tapped: a little "mm?" nod */
     }
 }
 
@@ -478,7 +498,6 @@ static void idle_scene(void)
     int n = 0;
 #define PICK(act, weight) do { pick[n].a = (act); pick[n++].w = (weight); } while (0)
     PICK(ACT_YAWN,         0.3f + 2.5f * sl);
-    PICK(ACT_DOZE,         0.1f + 4.0f * (sl > 0.45f ? sl - 0.45f : 0));
     PICK(ACT_STRETCH,      0.2f + 0.8f * sl);
     PICK(ACT_LOOK_AROUND,  0.4f + 2.0f * bo);
     PICK(ACT_SIGH,         0.3f + 1.5f * bo);
@@ -559,12 +578,6 @@ static void director(float dt)
             S.sleep_pending = 1;
             return;
         }
-    }
-
-    /* listening while very sleepy: he nods off for a moment (and jerks awake) */
-    if (S.state == ST_LISTEN && !S.act && S.t >= S.next_listen_doze) {
-        S.next_listen_doze = S.t + frand(5.0f, 9.0f);
-        if (rnd() < (d[DR_SLEEPY] - 0.7f) * 1.5f) play(ACT_DOZE);
     }
 
     if (S.state != ST_IDLE || S.act) return;

@@ -20,20 +20,19 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * 懒羊羊, your AI buddy. The phone hears (Ears), thinks (Brain) and speaks (Mouth); the RootMaker
- * shows the sheep doing it (SheepLink). One question at a time: press the button (or tap the
- * sheep on the device), talk, and it answers.
+ * 懒羊羊, your AI buddy. The conversation is an ElevenLabs agent (AgentChat): it hears, thinks and
+ * speaks in one live session, and moves the sheep with its tools. The RootMaker shows the sheep
+ * doing it (SheepLink).
  *
- *   tap ─► listen ─(words: nod, keyword reactions)─► think ─► talk ─(each word: mouth, tags: feelings
- *   and scenes)─► idle
+ *   tap ─► connect ─► listen ─(child talks: nods, keyword reactions)─► think ─► talk ─(tools:
+ *   feelings and scenes)─► listen ... ─► tap / 20 s silence / good night ─► idle
  *
- * The sheep lives on his own in between (src/character drives): the phone keeps his drives (Mind),
- * gives them to the brain, and says his lines when he does something by himself (woken up grumpy,
- * bored, hungry). Tapping him awake: he denies he was asleep first, then listens.
+ * The sheep lives on his own in between (src/character drives); the phone keeps a copy of his
+ * drives (Mind) and tells the agent how he feels when a conversation starts.
  *
  * When the RootMaker has its Yoke Voice module (src/voice.h), the sheep hears with his own
- * microphone (SheepMic -> Ears) and talks from his own speaker (SheepVoice); the chip's wake word
- * works like a tap. Without it, the phone's microphone and speaker do it (Ears, Mouth).
+ * microphone (SheepMic) and talks from his own speaker (SheepVoice); the chip's wake word works
+ * like a tap. Without it, the phone's microphone and speaker do it (PhoneMic, PhoneSpeaker).
  */
 class MainActivity : Activity() {
 
@@ -45,14 +44,11 @@ class MainActivity : Activity() {
     private var phase = Phase.IDLE
 
     private lateinit var link: SheepLink
-    private lateinit var ears: Ears
-    private lateinit var brain: Brain
-    private lateinit var mouth: Mouth
     private lateinit var audio: SheepAudio
     private lateinit var sheepVoice: SheepVoice
     private val sheepMic = SheepMic()
-    private lateinit var voice: Voice            // the one saying the current reply
-    private var sheepEars = false               // listening with the sheep's microphone
+    private var agentChat: AgentChat? = null     // null: no ELEVENLABS_AGENT_ID in include/secrets.h
+    private var phoneSpeaker: PhoneSpeaker? = null
     @Volatile private var testRecording = false  // the voice test is recording
     private var testButtons = ArrayList<Button>()
 
@@ -61,13 +57,13 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var dot: View
     private lateinit var talkButton: Button
+    private lateinit var root: LinearLayout
+    private lateinit var tests: LinearLayout
+    private lateinit var studioButton: Button
+    private var studio: StudioPanel? = null      // the reaction studio, made on first use
 
     private var kidBubble: TextView? = null      // what the child is saying (live)
-    private var sheepBubble: TextView? = null    // what the sheep is saying (grows per sentence)
     private val mind = Mind()
-    private var lastNod = 0L
-    private var sleepAfter = false              // the reply said [睡觉]: he goes to sleep when it is said
-    private var afterTalk: (() -> Unit)? = null  // what to do when his own line is said (listen after waking)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,50 +73,40 @@ class MainActivity : Activity() {
             onConnected = { on -> ui.post { showLink(on) } },
             onTap = { woke -> ui.post { onSheepTapped(woke) } },
             onStatus = { st, d -> mind.update(st, d) },
-            onEvent = { ev -> ui.post { onSheepEvent(ev) } })
-        ears = Ears(this,
-            onPartial = { t -> heardPartial(t) },
-            onFinal = { t -> heardFinal(t) },
-            onFail = { msg -> earsFailed(msg) })
-        brain = Brain(Secrets.QWEN_API_KEY)
-        mouth = Mouth(this,
-            onTalk = { ui.post { startedTalking() } },
-            onWord = { link.word() },
-            onQuiet = { ui.post { doneTalking() } },
-            onCue = { cue -> ui.post { sendCue(cue) } })
-        voice = mouth
+            onEvent = { _ -> })
         audio = SheepAudio(8081, object : SheepAudio.Listener {
             override fun onReady(ready: Boolean) = ui.post { sheepAudioReady(ready) }.let {}
             override fun onOpus(packet: ByteArray) = sheepMic.opus(packet)
             override fun onRecordEnd() = sheepMic.recordEnded()
             override fun onWake() = ui.post { if (phase == Phase.IDLE) onTalkPressed() }.let {}
             override fun onPlayStart(epoch: Int) = sheepVoice.playStarted(epoch)
-            override fun onMark(id: Int) = sheepVoice.markReached(id)
+            override fun onMark(id: Int) {}
             override fun onPlayDone(epoch: Int) = sheepVoice.playDone(epoch)
         })
-        sheepVoice = SheepVoice(this, audio, link,
-            onTalk = { ui.post { startedTalking() } },
-            onQuiet = { ui.post { doneTalking() } },
-            onCue = { cue -> ui.post { sendCue(cue) } })
+        sheepVoice = SheepVoice(audio, link,
+            onTalk = { ui.post { agentChat?.talkStarted() } },
+            onQuiet = { ui.post { agentChat?.talkDone() } })
+        if (Secrets.ELEVENLABS_AGENT_ID.isNotBlank()) {
+            val speaker = PhoneSpeaker(
+                onTalk = { ui.post { agentChat?.talkStarted() } },
+                onQuiet = { ui.post { agentChat?.talkDone() } })
+            phoneSpeaker = speaker
+            agentChat = AgentChat(Secrets.ELEVENLABS_AGENT_ID, Secrets.ELEVENLABS_API_KEY, link, audio, sheepMic,
+                sheepVoice, speaker, mind, agentHost)
+        }
 
         link.start()
         audio.start()
-        brain.warm()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
 
-        addBubble("嘻嘻，我是懒羊羊！按下面的大按钮，跟我说说话吧～", fromSheep = true)
-        if (Secrets.QWEN_API_KEY.isBlank()) setStatus("没有 Qwen 密钥：在 include/secrets.h 里加 QWEN_API_KEY 再编译。")
-        else if (!ears.available) setStatus("手机里没有语音模型：用 adb 放到 files/models/asr（见 README）。")
-        else {
-            setStatus("懒羊羊的耳朵在准备…")
-            ears.load { ok -> setStatus(if (ok) "" else "语音模型加载失败") }
-        }
+        addBubble("Hi! I'm Lan Yangyang. Press the big button and talk to me!", fromSheep = true)
+        if (agentChat == null) setStatus("No ElevenLabs agent: add ELEVENLABS_AGENT_ID to include/secrets.h and rebuild.")
     }
 
     override fun onDestroy() {
-        ears.stop()
-        mouth.shutdown()
+        agentChat?.shutdown()
+        phoneSpeaker?.shutdown()
         sheepVoice.shutdown()
         audio.stop()
         link.stop()
@@ -129,217 +115,89 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ the conversation
 
-    /** The big button. */
+    /** The big button, a tap on the sheep or his wake word. */
     private fun onTalkPressed() {
-        when {
-            phase == Phase.LISTENING -> ears.finish()         // done talking: use what was heard
-            phase == Phase.IDLE && link.connected && mind.asleep -> {
-                link.state("idle")                            // wakes him (grumpy when still sleepy)
-                wakeThenListen()
-            }
-            else -> startListening()                          // also interrupts thinking or talking
+        val c = agentChat ?: run {
+            setStatus("No ElevenLabs agent: add ELEVENLABS_AGENT_ID to include/secrets.h and rebuild.")
+            return
         }
+        if (!c.active) {
+            if (!audio.ready && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
+                return
+            }
+            if (link.connected && mind.asleep) {               // tapped awake: dazed in his first answer
+                mind.justWoke = true
+                mind.state = "idle"
+                link.state("idle")
+            }
+            mind.newUtterance()
+            kidBubble = null
+        }
+        c.tap()
     }
 
     /** A tap on the sheep; woke = he was asleep (the device already woke him up). */
     private fun onSheepTapped(woke: Boolean) {
-        if (woke && phase == Phase.IDLE) wakeThenListen() else onTalkPressed()
+        if (woke) { mind.justWoke = true; mind.state = "idle" }
+        onTalkPressed()
     }
 
-    /** "啊？我没睡！" first, then he listens. */
-    private fun wakeThenListen() {
-        mind.justWoke = true
-        mind.state = "idle"
-        val line = if (mind.sleepy > 0.3f) mind.lineFor("woke_grumpy") else null
-        if (line == null) startListening() else speakLine(line) { startListening() }
-    }
-
-    /** Something he did by himself (src/character events). */
-    private fun onSheepEvent(ev: String) {
-        if (ev == "woke_grumpy" || ev == "woke" && mind.justWoke) return   // our own wake-up: handled
-        if (phase != Phase.IDLE || mind.quietHours()) return
-        val line = mind.lineFor(ev) ?: return
-        speakLine(line, null)
-    }
-
-    /** His own short line (with tags) through the same voice and body path as the brain's replies. */
-    private fun speakLine(line: String, after: (() -> Unit)?) {
-        brain.cancel()
-        stopVoice()
-        phase = Phase.THINKING
-        afterTalk = after
-        sheepBubble = addBubble("", fromSheep = true)
-        pickVoice()
-        voice.begin()
-        var chars = 0
-        for (s in Brain.Cutter.split(line)) {
-            sheepBubble?.append(s.text)
-            chars += s.text.length
-            if (voice.ok) voice.say(s.text, s.cues) else s.cues.forEach { sendCue(it.second) }
+    private val agentHost = object : AgentChat.Host {
+        override fun phase(p: AgentChat.Phase) {
+            phase = when (p) {
+                AgentChat.Phase.IDLE -> Phase.IDLE
+                AgentChat.Phase.CONNECTING, AgentChat.Phase.THINKING -> Phase.THINKING
+                AgentChat.Phase.LISTENING -> Phase.LISTENING
+                AgentChat.Phase.SPEAKING -> Phase.SPEAKING
+            }
+            when (p) {
+                AgentChat.Phase.IDLE -> {}
+                AgentChat.Phase.CONNECTING -> { setStatus("Connecting to the agent…"); talkButton.text = "End chat" }
+                AgentChat.Phase.LISTENING -> { setStatus("Listening… (press to end the chat)"); talkButton.text = "End chat" }
+                AgentChat.Phase.THINKING -> { setStatus("Thinking… (press to interrupt)"); talkButton.text = "Interrupt" }
+                AgentChat.Phase.SPEAKING -> { setStatus("Talking… (press to interrupt)"); talkButton.text = "Interrupt" }
+            }
         }
-        if (voice.ok) voice.finish() else silentTalk(chars)
-    }
 
-    /** A tag reached by the voice -> the sheep's body. */
-    private fun sendCue(cue: Brain.Cue) {
-        if (phase != Phase.SPEAKING && phase != Phase.THINKING) return
-        when (cue.kind) {
-            'e' -> link.emotion(cue.name, cue.i)
-            'a' -> link.ask(cue.name)
-            's' -> if (cue.name == "sleep") sleepAfter = true
+        override fun userText(text: String, final: Boolean) {
+            if (text.isBlank()) return
+            val b = kidBubble ?: addBubble("", fromSheep = false).also { kidBubble = it }
+            b.text = text
+            scrollDown()
+            if (final) { kidBubble = null; mind.newUtterance() }
         }
-    }
 
-    private fun startListening() {
-        if (!ears.available) { setStatus("手机里没有语音模型：用 adb 放到 files/models/asr（见 README）。"); return }
-        val useSheep = audio.ready
-        if (!useSheep && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
-            return
+        override fun toolCall(line: String) {
+            val tv = TextView(this@MainActivity).apply {
+                text = line
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                setTextColor(Color.parseColor(if (line.contains("✗")) "#B91C1C" else "#7A6A50"))
+                setPadding(dp(14), dp(2), dp(14), dp(2))
+            }
+            chat.addView(tv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            scrollDown()
         }
-        brain.cancel()
-        stopVoice()
-        afterTalk = null
-        sleepAfter = false
-        sheepBubble = null
-        kidBubble = null
-        mind.newUtterance()
-        phase = Phase.LISTENING
-        link.state("listen")
-        micOff()
-        if (useSheep) {
-            sheepEars = true
-            sheepMic.begin()
-            link.mic(true)                                    // after the hush: the sheep stops talking first
-            ears.startFrom(sheepMic)
-        } else {
-            ears.start()
+
+        override fun sheepText(text: String) {
+            if (text.isNotBlank()) addBubble(text, fromSheep = true)
         }
-        setStatus("懒羊羊在听…（说完再按一下，或者停一下就好）")
-        talkButton.text = "说完了"
-    }
 
-    private fun heardPartial(text: String) {
-        if (phase != Phase.LISTENING) return
-        val b = kidBubble ?: addBubble("", fromSheep = false).also { kidBubble = it }
-        b.text = text
-        scrollDown()
-        val now = System.currentTimeMillis()
-        val react = mind.reactTo(text)                         // 蛋糕! 灰太狼! - he reacts while you speak
-        if (react != null) link.react(react)
-        else if (now - lastNod > 700) { lastNod = now; link.nod() }  // "mm-hmm" as the words come in
-    }
-
-    private fun heardFinal(text: String) {
-        if (phase != Phase.LISTENING) return
-        micOff()
-        if (text.isBlank()) {
-            kidBubble?.let { chat.removeView(it) }
+        override fun idle(message: String) {
             kidBubble = null
-            backToIdle("没听清，再按一下试试？")
-            return
+            talkButton.text = "Talk to Lan Yangyang"
+            setStatus(message)
         }
-        (kidBubble ?: addBubble("", fromSheep = false)).text = text
-        kidBubble = null
-        phase = Phase.THINKING
-        link.state("think")
-        setStatus("懒羊羊在想…")
-        talkButton.text = "按一下，跟懒羊羊说话"
-        pickVoice()
-        voice.begin()
-        mind.reactTo(text)?.let { link.react(it) }             // a keyword only the final text had
-        val feel = mind.describe()
-        mind.justWoke = false
-        brain.ask(text, feel, object : Brain.Reply {
-            override fun onSentence(s: Brain.Sentence) {
-                ui.post {
-                    if (phase != Phase.THINKING && phase != Phase.SPEAKING) return@post
-                    val b = sheepBubble ?: addBubble("", fromSheep = true).also { sheepBubble = it }
-                    b.append(s.text)
-                    scrollDown()
-                    if (voice.ok) voice.say(s.text, s.cues) else s.cues.forEach { sendCue(it.second) }
-                }
-            }
-            override fun onDone() {
-                ui.post {
-                    if (phase != Phase.THINKING && phase != Phase.SPEAKING) return@post
-                    if (voice.ok) voice.finish() else silentTalk(sheepBubble?.text?.length ?: 0)
-                }
-            }
-            override fun onError(message: String) {
-                ui.post {
-                    if (phase != Phase.THINKING) return@post
-                    addBubble("哎呀，我的脑袋有点晕…（$message）", fromSheep = true)
-                    link.emotion("sad", 0.4f)
-                    backToIdle(message)
-                }
-            }
-        })
-    }
-
-    private fun startedTalking() {
-        if (phase != Phase.THINKING) return
-        phase = Phase.SPEAKING
-        link.state("talk")                                    // the feeling comes with the first cue
-        setStatus("懒羊羊在说话…（按一下可以打断）")
-    }
-
-    private fun doneTalking() {
-        if (phase != Phase.SPEAKING && phase != Phase.THINKING) return
-        val next = afterTalk
-        afterTalk = null
-        if (next != null) next() else backToIdle("")
-    }
-
-    /** No voice on this phone: the sheep still "talks" for about as long as the text. */
-    private fun silentTalk(chars: Int) {
-        startedTalking()
-        ui.postDelayed({ doneTalking() }, (600L + chars * 180L).coerceAtMost(12000L))
-    }
-
-    private fun backToIdle(msg: String) {
-        phase = Phase.IDLE
-        micOff()
-        if (sleepAfter) {                                     // "晚安": he really falls asleep
-            sleepAfter = false
-            mind.state = "sleep"
-            link.state("sleep")
-        } else {
-            link.state("idle")                                // a happy mood bounces first (on the device)
-        }
-        talkButton.text = "按一下，跟懒羊羊说话"
-        setStatus(msg)
-    }
-
-    private fun earsFailed(msg: String) {
-        if (phase != Phase.LISTENING) return
-        micOff()
-        backToIdle(msg)
-    }
-
-    // ------------------------------------------------------------------ the sheep's own mic and speaker
-
-    /** The sheep's speaker when it is there, else the phone's (chosen per reply). */
-    private fun pickVoice() { voice = if (sheepVoice.ok) sheepVoice else mouth }
-
-    private fun stopVoice() {
-        mouth.stop()
-        sheepVoice.stop()
-    }
-
-    private fun micOff() {
-        if (!sheepEars) return
-        sheepEars = false
-        sheepMic.end()
-        link.mic(false)
     }
 
     private fun sheepAudioReady(ready: Boolean) {
         if (!ready) {
-            if (voice === sheepVoice) sheepVoice.lost()          // don't wait for a reply that cannot end
-            if (sheepEars && phase == Phase.LISTENING) ears.finish()
+            agentChat?.sheepLost()
+            sheepVoice.lost()                                  // don't wait for a reply that cannot end
         }
-        (window.decorView.findViewWithTag<TextView>("voiceText"))?.text = if (ready) "🔊 小羊的喇叭" else "🔊 手机"
+        (window.decorView.findViewWithTag<TextView>("voiceText"))?.text = if (ready) "🔊 Sheep speaker" else "🔊 Phone"
     }
 
     // ------------------------------------------------------------------ voice test
@@ -350,18 +208,18 @@ class MainActivity : Activity() {
      */
     private fun voiceTest(fromSheep: Boolean, button: Button) {
         if (testRecording) { testRecording = false; return }      // second press: stop and play
-        if (phase != Phase.IDLE) { setStatus("懒羊羊在忙，等一下再试"); return }
-        if (!audio.ready) { setStatus("测试：小羊的喇叭没连上（Yoke Voice / 热点）"); return }
+        if (phase != Phase.IDLE) { setStatus("Busy: try again in a moment"); return }
+        if (!audio.ready) { setStatus("Test: the sheep's speaker is not connected (Yoke Voice / hotspot)"); return }
         if (!fromSheep && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
             return
         }
-        stopVoice()
+        sheepVoice.stop()
         testRecording = true
         val label = button.text
-        button.text = "⏹ 停止并播放"
+        button.text = "⏹ Stop and play"
         testButtons.filter { it !== button }.forEach { it.isEnabled = false }
-        setStatus(if (fromSheep) "测试：对着小羊说话…" else "测试：对着手机说话…")
+        setStatus(if (fromSheep) "Test: speak to the sheep…" else "Test: speak to the phone…")
         link.state("listen")
         Thread({
             val pcm = if (fromSheep) recordSheep() else recordPhone()
@@ -370,11 +228,11 @@ class MainActivity : Activity() {
                 button.text = label
                 testButtons.forEach { it.isEnabled = true }
                 link.state("idle")
-                if (pcm.isEmpty()) { setStatus("测试：没录到声音"); return@post }
+                if (pcm.isEmpty()) { setStatus("Test: nothing was recorded"); return@post }
                 val ms = pcm.size * 1000L / Pcm.RATE
                 var peak = 0
                 pcm.forEach { peak = maxOf(peak, kotlin.math.abs(it.toInt())) }
-                setStatus("测试：录了 ${ms} ms（最大音量 ${peak * 100 / 32768}%），小羊的喇叭在播放…")
+                setStatus("Test: recorded ${ms} ms (peak ${peak * 100 / 32768}%), playing on the sheep's speaker…")
                 sheepVoice.playPcm(pcm)
             }
         }, "voice-test").start()
@@ -426,7 +284,7 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#FFF8E1"))
             setPadding(dp(16), dp(20), dp(16), dp(16))
@@ -434,7 +292,7 @@ class MainActivity : Activity() {
 
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(TextView(this).apply {
-            text = "懒羊羊"
+            text = "Lan Yangyang"
             textSize = 26f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.parseColor("#8A5A00"))
@@ -444,16 +302,30 @@ class MainActivity : Activity() {
         top.addView(TextView(this).apply {
             id = View.generateViewId()
             tag = "linkText"
-            text = "小羊没连上"
+            text = "Sheep offline"
             textSize = 13f
             setTextColor(Color.parseColor("#7A6A50"))
         })
         top.addView(TextView(this).apply {
             tag = "voiceText"
-            text = "🔊 手机"
+            text = "🔊 Phone"
             textSize = 13f
             setTextColor(Color.parseColor("#7A6A50"))
             setPadding(dp(10), 0, 0, 0)
+        })
+        studioButton = Button(this).apply {
+            text = "🎬 Studio"
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#4A3000"))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#FDE68A"))
+            }
+            setOnClickListener { toggleStudio() }
+        }
+        top.addView(studioButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply {
+            leftMargin = dp(8)
         })
         root.addView(top)
 
@@ -464,8 +336,8 @@ class MainActivity : Activity() {
         }
         root.addView(status)
 
-        val tests = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((label, fromSheep) in listOf("🎙 小羊录音 → 小羊播放" to true, "📱 手机录音 → 小羊播放" to false)) {
+        tests = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((label, fromSheep) in listOf("🎙 Test sheep mic" to true, "📱 Test phone mic" to false)) {
             val b = Button(this).apply {
                 text = label
                 textSize = 13f
@@ -487,7 +359,7 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         talkButton = Button(this).apply {
-            text = "按一下，跟懒羊羊说话"
+            text = "Talk to Lan Yangyang"
             textSize = 20f
             setTextColor(Color.parseColor("#4A3000"))
             isAllCaps = false
@@ -503,6 +375,21 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    /** Chat <-> studio (plays each state, emotion, action and reaction on the sheep). */
+    private fun toggleStudio() {
+        val p = studio ?: StudioPanel(this, link) { agentChat?.active == true }.also {
+            studio = it
+            it.view.visibility = View.GONE
+            root.addView(it.view, 2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        val show = p.view.visibility != View.VISIBLE
+        if (show && agentChat?.active == true) { setStatus("End the chat first"); return }
+        p.view.visibility = if (show) View.VISIBLE else View.GONE
+        for (v in listOf(tests, scroll, talkButton)) v.visibility = if (show) View.GONE else View.VISIBLE
+        studioButton.text = if (show) "💬 Chat" else "🎬 Studio"
+        if (show) setStatus(if (link.connected) "" else "The sheep is offline: press 开始 on the board")
+    }
+
     private fun circle(color: String) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(Color.parseColor(color))
@@ -510,7 +397,7 @@ class MainActivity : Activity() {
 
     private fun showLink(on: Boolean) {
         dot.background = circle(if (on) "#22C55E" else "#B0B0B0")
-        (window.decorView.findViewWithTag<TextView>("linkText"))?.text = if (on) "小羊连上了" else "小羊没连上"
+        (window.decorView.findViewWithTag<TextView>("linkText"))?.text = if (on) "Sheep connected" else "Sheep offline"
         if (on) link.clock(Mind.hourNow())                     // his daily rhythm
         // mid-conversation: bring him back to it; idle: leave him alone (he may be asleep)
         if (on && phase != Phase.IDLE) link.state(when (phase) {

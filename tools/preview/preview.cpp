@@ -5,10 +5,10 @@
  *   preview <out_dir> <seconds> <fps> [t:event ...]
  *
  * events (t in seconds):  state=idle|listen|think|talk|sleep|happy   emo=<name>[:<intensity>]
- *                         act=<clip name>   react=drool|scared|giggle|worried|question|surprise|love|disgust
+ *                         act=<clip name>   react=drool|scared|giggle|worried|question|surprise|love
  *                         word[:loud]   vis=a|o|e|u[:size]   nod   tap   idle=<min>:<max>   yaw=<radians>
  *                         req=<clip name> (asked to: lazy sigh first)   drive=<sleepy|hungry|bored|fear|joy>:<v>
- *                         clock=<hour>
+ *                         clock=<hour>   face=<eye>.<brow>.<mouth> (forced face pictures, -1 = auto)
  * PREVIEW_NOFRAMES=1: no images, only the log (long simulations of his day).
  */
 #include <math.h>
@@ -44,7 +44,7 @@ static int find_action(const char *n)
 }
 static int find_react(const char *n)
 {
-    static const char *names[RE_COUNT] = { "drool", "scared", "giggle", "worried", "question", "surprise", "love", "disgust" };
+    static const char *names[RE_COUNT] = { "drool", "scared", "giggle", "worried", "question", "surprise", "love" };
     for (int i = 0; i < RE_COUNT; i++) if (!strcmp(n, names[i])) return i;
     return -1;
 }
@@ -77,6 +77,11 @@ static void run_event(const char *ev)
     else if (!strcmp(cmd, "clock") && arg) ch_set_clock(atof(arg));
     else if (!strcmp(cmd, "nod")) ch_nod();
     else if (!strcmp(cmd, "tap")) ch_tap();
+    else if (!strcmp(cmd, "face") && arg) {          /* face=<eye>.<brow>.<mouth> (sheep_model.h FACE_*), -1 = auto */
+        int e = -1, b = -1, m = -1;
+        sscanf(arg, "%d.%d.%d", &e, &b, &m);
+        sheep_model_force_face(e, b, m);
+    }
     else if (!strcmp(cmd, "idle") && arg) ch_set_idle_interval(atof(arg), arg2 ? atof(arg2) : atof(arg));
     else if (!strcmp(cmd, "yaw") && arg) s_yaw = atof(arg);
     else if (!strcmp(cmd, "cam") && arg) { s_zoom = atof(arg); s_ty = arg2 ? atof(arg2) : -1; }
@@ -129,7 +134,7 @@ int main(int argc, char **argv)
 
     const float dt = 1.0f / fps;
     int frames = (int)(seconds * fps);
-    const uint16_t bg = 0x0000;
+    const uint16_t bg = getenv("PREVIEW_BG") ? (uint16_t)strtol(getenv("PREVIEW_BG"), NULL, 16) : 0x0000;   /* e.g. 07E0: holes show green */
     for (int fr = 0; fr < frames; fr++) {
         float t = fr * dt;
         for (int i = 0; i < nev; i++) if (!events[i].done && t >= events[i].t) { events[i].done = 1; run_event(events[i].ev); }

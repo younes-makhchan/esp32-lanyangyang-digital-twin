@@ -3,8 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-// Keys are not kept in git: they come from the firmware's include/secrets.h (QWEN_API_KEY, and the
-// optional ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID for the sheep's own voice).
+// Keys are not kept in git: they come from the firmware's include/secrets.h (ELEVENLABS_AGENT_ID and
+// ELEVENLABS_API_KEY for the agent).
 def secretsFile = file("$rootDir/../include/secrets.h")
 def secret = { String name ->
     def m = secretsFile.exists() ? (secretsFile.text =~ /#define\s+$name\s+"([^"]*)"/) : null
@@ -23,7 +23,6 @@ android {
         targetSdk 34
         versionCode 1
         versionName '0.1'
-        ndk { abiFilters 'arm64-v8a' }               // phones only: keeps the APK small
     }
 
     sourceSets {
@@ -44,9 +43,7 @@ android {
 }
 
 dependencies {
-    // Offline speech recognition (the same library as livetranslateRyzobee). Not in git (49 MB):
-    // read from the livetranslate copy in android/app/libs (see README).
-    implementation files("$rootDir/../android/app/libs/sherpa-onnx-2.0.1.aar")
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'   // WebSocket to the ElevenLabs agent
     testImplementation 'junit:junit:4.13.2'
 }
 
@@ -54,7 +51,7 @@ dependencies {
 // the JDK on this machine does not have.
 tasks.register('genSecrets') {
     def out = file("$buildDir/generated/secrets/com/charactertwin/sheep/Secrets.kt")
-    def names = ['QWEN_API_KEY', 'ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID']
+    def names = ['ELEVENLABS_API_KEY', 'ELEVENLABS_AGENT_ID']
     names.each { inputs.property(it, secret(it)) }
     outputs.file out
     doLast {

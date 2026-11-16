@@ -1,74 +1,135 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code in this repository. **Read "Before you start (Windows)" first** if this is a new
+machine. Last updated 2026-11-16 (moved from a Linux PC to Windows).
 
 ## What this is
 
-Despite the repo name, the active firmware is an **AMap (高德) turn-by-turn navigation display** for the **Ryzobee RootMaker** board (ESP32-S3, 16 MB flash, PSRAM, 240×240 touch LCD). A phone opens a companion web page served by the ESP32, which pushes GPS fixes, routes and guidance; the device renders map tiles, route, marker and a turn card with LVGL 9.
+**懒羊羊 (Lan Yangyang) digital twin**: the lazy little sheep from *喜羊羊与灰太狼*, alive on a small screen,
+that a child (3-10) can talk to. Personal, non-commercial fan project.
 
-**Product goal:** a small dashboard screen that looks and behaves like AMap's own navigation view. You pick a destination on your phone, the phone streams its GPS position and the route, and the device shows the map following you, the route line, and the next turn (arrow, distance, road names) until you arrive. Design decisions (UI style, turn card, tile style, zoom behaviour) should aim to match AMap navigation.
+- **Board:** Ryzobee **RootMaker** (ESP32-S3, 16 MB flash, PSRAM, 240x240 touch LCD) + **Yoke Voice** module
+  (CI1302 chip: microphone + speaker, Opus over UART). Firmware: PlatformIO, Arduino framework, env `rootmaker`.
+  It renders a 3D sheep (own software renderer) and acts: states, emotions, actions, drives (sleepy, hungry,
+  bored, fear, joy), face pictures.
+- **Phone app** (`sheep-app/`, Android, Kotlin, package `com.charactertwin.sheep`, label "Lan Yangyang"):
+  connects to an **ElevenLabs Conversational AI agent** (persona, LLM, voice) over WebSocket and bridges the
+  board's mic/speaker to it. The agent moves the sheep with client tools (`set_emotion`, `do_action`,
+  `go_to_sleep`). The app also has a **🎬 Studio** screen to play every state / emotion / action on the
+  sheep and keep notes per item.
+- **Link:** the board joins the phone's **hotspot** after 开始 is pressed on its home screen; the app listens
+  on TCP 8080 (JSON lines: state, emotion, actions, mic, hush...) and 8081 (audio frames B/P/M/F up,
+  T/M/D down). See `src/phone_link.cpp`, `src/voice.cpp`, `SheepLink.kt`, `SheepAudio.kt`.
 
-Build system is **PlatformIO, Arduino framework**, single env `rootmaker`.
+## Before you start (Windows) - prepare these
+
+Ask the user for anything missing; never invent keys.
+
+1. **Secrets** (not in git): copy `include/secrets.example.h` to `include/secrets.h` and fill in
+   `WIFI_SSID` / `WIFI_PASSWORD` (the phone hotspot), `ELEVENLABS_AGENT_ID` (`agent_...`) and
+   `ELEVENLABS_API_KEY` (`sk_...`). The user has them on the old PC / in their ElevenLabs account. Both the
+   firmware and the Android build read this one file.
+2. **PlatformIO:** VS Code + PlatformIO extension, or `pip install platformio` (then `pio` is on PATH;
+   on the old Linux PC it was `~/.platformio/penv/bin/pio`). The first build downloads the ESP32 toolchain.
+   `scripts/ensure_ryzobee_symlinks.py` (pre-script) only fixes header case on Linux; on Windows it should do
+   nothing. If it fails creating symlinks, it is safe to skip.
+3. **USB:** the board shows up as a COM port (USB CDC; the old PC used /dev/ttyACM0). If upload cannot find
+   it: `pio device list`, then `pio run -e rootmaker -t upload --upload-port COMx`. Install the ESP32-S3 USB
+   driver only if Windows does not see it.
+4. **Android:** JDK 17 and the Android SDK (Android Studio is easiest). Create `sheep-app/local.properties`
+   (git-ignored) with `sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk`. `adb` is in
+   `<sdk>\platform-tools`. The phone is a Samsung (USB debugging on).
+5. **ElevenLabs agent** (dashboard, not code): system prompt + tool definitions are in
+   `sheep-app/agent_prompt.md` (keep the dashboard in sync with it); audio **PCM 16000 Hz** in and out;
+   language Chinese (+English). README "ElevenLabs agent" has the details.
+6. **Python (only to change the model or face pictures):** `python -m venv venv`,
+   `venv\Scripts\pip install numpy pillow scipy pymeshlab`. The converted model (`src/model_data.*`) is
+   committed, so normal builds do not need this.
+7. **PC preview (optional, for checking animations/faces before flashing):** `tools/preview` needs `make` +
+   `g++` (MSYS2 or WSL on Windows). Very useful: every visual change was checked there first.
 
 ## Commands
 
 ```bash
-pio run -e rootmaker                 # build
-pio run -e rootmaker -t upload       # flash
-pio device monitor -b 115200         # serial monitor (logs go to both USB CDC `Serial` and UART `Serial0`)
+pio run -e rootmaker                       # build firmware
+pio run -e rootmaker -t upload             # flash (add --upload-port COMx if needed)
+pio device monitor -b 115200               # serial log
+
+cd sheep-app
+gradlew.bat assembleDebug testDebugUnitTest          # Windows (Linux: ANDROID_HOME=... ./gradlew ...)
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb shell monkey -p com.charactertwin.sheep -c android.intent.category.LAUNCHER 1
+adb logcat -s Agent AgentChat SheepStudio  # app logs (SheepStudio = the studio's notes)
+
+# model + face pictures (only after changing scripts/glb_to_model.py or the model):
+venv\Scripts\python scripts/glb_to_model.py models/Meshy_AI_Sheep_Child_20261109_character.glb --name sheep_mdl --face models/Meshy_AI_Sheep_Child_20261109_character.face.json
+
+# PC preview: frames of a scene (seconds fps events...), see tools/preview/preview.cpp for events
+cd tools/preview && make && ./preview out 4 4 0.2:act=wave 2:emo=happy:0.95 3:face=4.1.6
+#   PREVIEW_BG=07E0 renders on green (shows holes in the mesh)
 ```
 
-There are no unit tests (`test/` only has the PlatformIO README).
+## Code map
 
-`scripts/ensure_ryzobee_symlinks.py` runs as a pre-script: it creates lowercase header symlinks inside `.pio/libdeps/rootmaker/Ryzobee/...` because the Ryzobee library has case mismatches that break on Linux. If a build fails on `Rootmaker_btn.h`/`Rootmaker_lcd.h`, re-run the build after libdeps are installed.
+- `src/main.cpp` board init, loop; `phone_link_start()` / `voice_start()` run once after 开始 on the home page.
+- `src/launcher.cpp` home page: sheep face, "懒羊羊", big 开始 button, brightness sun, battery.
+- `src/sheep.cpp` the sheep screen (canvas, overlays, name tables for actions/reactions, demo scenes).
+- `src/character/` pure C character core: `character.c` (states, emotions + intensity -> body clips,
+  reactions, drives, idle life, blinking, lip movement), `clips.c` (keyframed action clips), `pose.h`.
+- `src/sheep_model.cpp` pose -> bones + **face pictures** (eye / brow / mouth texture patches, chosen per
+  frame; `sheep_model_force_face()` for tests), extra parts (snot bubble, tears, sweat, drool, **palms**).
+- `src/render3d.cpp` software 3D renderer; `src/model_data.*` generated model (committed).
+- `scripts/glb_to_model.py` GLB -> C model: decimation, rig repair (arms freed from wool, ears, jaw),
+  **paints the face picture variants** (EYE_/BROW_/MOUTH_VARIANTS) and measures the palms.
+- `src/voice.cpp` Yoke Voice: mic Opus up, PCM down to the speaker, loudness -> mouth, marks.
+- `sheep-app/.../`: `MainActivity` (chat UI), `AgentChat` (conversation controller + tool handling + the
+  emotion/gesture lists), `Agent` (ElevenLabs WebSocket), `StudioPanel`, `SheepLink` / `SheepAudio`,
+  `SheepMic` / `SheepVoice`, `PhoneMic` / `PhoneSpeaker`, `Mind` (drives copy + keyword reactions).
+- `reactions/` the user's screenshots from the cartoon, one folder per expression (angry, happy, talking,
+  idlelistenign, screem, sad, sadpainful, upset, shocked, bored, confused, teeth): the reference for faces.
+- Legacy, not built: `android/` (old sherpa/Qwen app libs), `src_backup_idf/`, demo folders.
 
-## Architecture
+## Design decisions so far (keep them)
 
-Threading model (all FreeRTOS tasks):
-- **`lvgl_task`** (core 1, `src/rootmaker_display.cpp`) runs `lv_timer_handler()` under a **recursive mutex**. LVGL is bridged to the Ryzobee LovyanGFX LCD (`pushImageDMA`, byte-swapped RGB565, two 40-line partial DMA buffers) and its touch controller. `LV_USE_OS` is `NONE`, so **every LVGL call from any other task must be wrapped in `rootmaker_display_lock()` / `rootmaker_display_unlock()`** — see `main.cpp` callbacks and `loop()`.
-- **`wifi_server`** (core 0, `src/phone_gps.cpp`) runs WiFi AP+STA and an Arduino `WebServer`:
-  - AP `ESP32-Hangzhou-Map` at 192.168.4.1; STA credentials (`HOTSPOT_SSID`/`HOTSPOT_PASSWORD`) come from the git-ignored `include/secrets.h` (template `include/secrets.example.h`).
-  - `GET /` serves the gzipped companion page from `src/amap_companion_html.h`.
-  - `POST /api/gps` and `POST /api/route` (JSON) parse into `phone_gps_fix_t` / `phone_route_t` and invoke callbacks registered by `main.cpp`, which forward them into `map_manager_*` under the display lock.
-- **Tile loader task** (`src/map_tiles/map_tile_cache.c`): LRU cache of 256×256 RGB565 tiles. On a miss it reads `/sdcard/amap_cache/z_x_y.bin` if `bsp_sdcard` is set (currently always `NULL` in the Arduino build, so SD is unused), otherwise downloads the PNG live from the AMap tile server over the **STA** connection (`phone_gps_is_wifi_connected()`), decodes and fills the slot. No STA internet → blank tiles.
+- **Agent tools = feelings, not animations.** 8 emotions (`calm happy sad scared shy smug angry sleepy`,
+  intensity 1-3) whose level plays the body (happy 3 laughs, sad 1 sighs / 3 cries, scared shivers, shy
+  blushes, angry 3 stomps, sleepy yawns) + 6 gestures (`wave nod head-shake eat scratch-head hide`) +
+  `go_to_sleep`. `excited` is accepted as happy. Everything else is automatic body life. Removed for good:
+  disgust, chin-tap, flinch, point, doze.
+- **Eyes like the cartoon:** small black **dots** by default; big white eyes only for strong moments
+  (startle, scared, food, very excited); `^ ^` for shy / lick / laugh; heavy lid over half a dot for sleepy.
+- Tools, not ElevenLabs audio tags (tested: the agent used tools reliably; tags not needed now).
+- The agent never corrects a child who mishears his name (羊羊 -> 娘娘); he just answers.
+- App UI text in English; agent prompt in Chinese. Child-safety guardrails in the prompt stay.
 
-Layers:
-- `src/main.cpp` — board init (`Ryzobee board(RYZOBEE_ROOTMAKER)`), wiring, physical button (short press cycles zoom 15–20, long press re-centers on GPS).
-- `src/launcher.cpp` — home screen of app icons (`s_apps[]`; add an app with one line), the "scan to connect" QR screen, and screen switching. The map lives on its own LVGL screen; its overlay widgets sit on the shared top layer, so `map_manager_set_visible()` must be called when switching away from / back to the map. Navigation flow: icon → QR of `http://<device IP>/` (the device joins the phone's hotspot as STA) → phone opens the page → any call from the app (`/api/ping`, `/api/gps`, `/api/route`...) makes `phone_gps_recent_contact()` true (or a fix makes `phone_gps_is_active()` true) → map opens, even before the phone has a GPS fix. Long-press the home icon on the map to return. The home screen also shows the battery (icon + percent, top left; `board.rootmaker.bat`, refreshed every 10 s and when the screen opens; green/amber(≤40 %)/red(≤20 %), a bolt while charging, hidden if the power chip does not answer). The phone stays the GPS source (hotspot, Android); the page starts GPS on load, not only at 开始骑行.
-- `src/brightness.cpp` — screen brightness 10–100 %, saved in flash (Preferences key `bri`), applied at boot in `main.cpp`; the launcher's second app (sun icon) opens a slider screen with − / + buttons. The map's home button needs a **long press** (a tap only shows a hint), so a bump cannot end the view.
-- `src/rider.cpp` (+ `rider_sprite.inc`) — pixel-art scene (rider next to a yellow mountain bike, wheels turn, battery on top) used as the **idle screen**: the home screen untouched for 3 s shows it, 10 s more without a touch blacks the screen out, any touch wakes it. (`pet.cpp`, the old eyes screen, is no longer used.)
-- **Simulation**: the page's green 模拟 button (in the route preview) rides the route by itself (`GPS.simulate`); fixes carry `"sim":true`, the board then ignores real GPS (`phone_gps_sim_active`), and a long press on the map's home button stops it (`phone_gps_sim_stop`; the next `/api/gps` reply says `"stop":true` and the page ends the ride). In the Android app the page relays simulated fixes through `Android.simFix`.
-- **Heading-up map**: while a route is active `map_manager.cpp` turns the map (`rot_timer_cb`, 100 ms) so the road ahead (`map_view_route_bearing_ahead`, 70 px lookahead; GPS course above 4 km/h when off route) points up; no route = north-up.
-- `src/map_manager.cpp` — the app UI: owns the `map_view` widget, route handle, turn-instruction card, status text, Chinese fonts (`font_chinese_16/20.c`, generated with `lv_font_conv`; see `generate_font.sh`). Zoom range 11–20, default center Hangzhou. The top turn card exists only while a route exists (`card_show`; idle = hidden). Turn arrows are recorded as shapes and scaled so their ink fills the icon height (`shape_draw`), the icon height itself being measured from the fonts (`measure_text_block`), so straight/left/right/U-turn/arrive arrows are all as tall as the two text rows.
-- `src/map_tiles/` — vendored "Map Tiles" component (see its `README.md`). The project uses the **v2 navigation API** (`map_view`, `map_route`, `map_tile_cache`, `map_geo`); `map_tiles.h`/`map_tiles.cpp` is the older v1 grid API. It still carries ESP-IDF `CMakeLists.txt`/`idf_component.yml` but is compiled by PlatformIO as part of `src/` (include path `-I src/map_tiles/include`).
+## Where we are / next steps
 
-## Editing gotchas
+Done last: face pictures painted (7 eyes, 5 brows, 12 mouths incl. teeth, scream, wavy, pout) and the palm
+fix. **The new brows and mouths are on the board but not used yet.** Next, agreed with the user:
 
-- **Companion web page**: edit `src/amap_companion.html` only. `scripts/gen_companion_html.py` (a PlatformIO pre-script, also runnable by hand) regenerates the gzipped `src/amap_companion_html.h` (git-ignored) on every build; never edit that header. The page holds the placeholders `__AMAP_KEY__` / `__AMAP_SECURITY_CODE__`; the script and the Android Gradle task `syncPage` fill them from `AMAP_JS_KEY` / `AMAP_JS_SECURITY_CODE` in `include/secrets.h`. Never put real keys or passwords in tracked files.
-- **Phone ↔ device protocol**: `POST /api/gps` with `lat, lon, heading, speed(km/h), nav` (+ `guide`/`info` while navigating, the phone's own banner). `POST /api/route` is sent **only when the rider presses 开始骑行** (and on a mid-ride re-route) and carries `waypoints`, `traffic_lights` and `st` — steps `[lng, lat, angle, road]` (angle 0 = road rename only). `POST /api/clear` on ride end / page load. `GET /api/ping` → `bike-nav` (the Termux feeder uses it to find the device).
-- **Banner is computed on the device** (`src/nav_guide.cpp`) whenever the route came with steps: the device matches the position to the route and builds the same text as the page's `guideForWatch()`. Keep the two in sync (they were checked identical on 40 cases). Without steps the device falls back to mirroring the phone's `guide`.
-- **Background GPS (screen off), older path**: `termux/bike_gps.py` (superseded by the Android app) runs in Termux (+ Termux:API), reads GPS with a wake lock and posts raw WGS-84 fixes (`"wgs":true,"src":"t"`) to `/api/gps`; the device converts to GCJ-02 (`src/coord_cn.cpp`). While such fixes are arriving (5 s), the page's own `/api/gps` posts are ignored so the two sources do not fight. The page's JS is frozen with the screen off, so nothing may depend on it at ride time. Arrow direction from the feeder is the GPS course (only at 4 km/h or more); `--compass` (opt-in, phone mounted facing forward) adds the rotation-vector compass for when stopped, calibrated against the GPS course while riding.
-- **Android app** (`android/`, plain Kotlin; only dependency is ZXing core for the QR scanner; ~1.9 MB): the phone-side app. It shows **the same page** (`src/amap_companion.html`, copied into the app's assets by the Gradle task `syncPage` — one source file) in a full-screen WebView, and the page detects it with `window.Android` (`NATIVE` in the page; every app-only branch is guarded, so the page still works when served by the board). Division of labour in app mode: the page does the UI, AMap JS search, `AMap.Riding` planning and preview; the app does the rest. `GpsService` (foreground service + wake lock, plain `LocationManager`, optional compass) streams GPS to the unit (`/api/gps`, same message as `bike_gps.py`) and pushes each fix into the page (`nativeFix(lng,lat,heading,kmh)`, converted to GCJ-02 by `Geo`); the page's "start riding" calls `Android.startRide(json)` → `routeFromPageJson` → `Route.toDeviceJson()` → `POST /api/route`, and `Android.endRide()` → `/api/clear`. The service follows the ridden route (`RouteMatcher`: <25 m from the destination = arrived → clear; 3 fixes >60 m = off route → re-plans via AMap REST `Amap.bicycling` **only if** an optional Web服务 key is set and the page is not on screen). The QR scanner (`ScanActivity` + `ViewfinderView` + `ScanGeometry`) shows an undistorted preview with a framed square, decodes only the framed centre of the camera image (every 5th miss the whole image, two binarizers), re-focuses every 2.5 s, vibrates and turns green on success, and has "Type the IP instead". First run shows a checklist (bike unit via `ScanActivity` QR scan or typed IP, location, battery/background); the gear next to the search bar opens native Settings (AMap Web端 key + security code override the built-in ones; optional Web服务 key; unit IP; compass; start/stop GPS). Location sources: GPS (fixes worse than 100 m ignored) plus the network position as a fallback while no GPS fix arrived in the last 15 s, and the last known position at start; the gear's Settings dialog has a Status block (service, last position + source + age, unit address + last send result, log) — look there first when "nothing happens". Compass: on by default (Settings); the rotation-vector sensor (or accelerometer+magnetometer) is read at UI rate, corrected to true north (`GeomagneticField`), and pushed to the page (`nativeHeading`) and the unit (same position, new heading, at most 4/s) whenever the phone turns and the rider is not moving — independent of GPS fixes; at 4 km/h or more the arrow is locked to the GPS course (the way the road runs) and the compass only calibrates against it (above 9 km/h); below 4 km/h the compass steers again (`Heading.MIN_SPEED_FOR_HEADING`). The page shows a direction beam on the blue dot in browse mode (`has-heading`) and the arrow + ring while riding. Tests: `cd android && ANDROID_HOME=$HOME/android-sdk ./gradlew testDebugUnitTest` (16, incl. a real route captured from the page: `src/test/resources/page_route_sample.json`). Build: `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`; install with `adb install -r`. The SDK is in `~/android-sdk` (outside the repo); `android/local.properties` points to it (git-ignored). To try the page's app mode on a computer, inject a fake `window.Android` and open it in headless Chrome (the way it was verified). Firmware needs no change; the board still serves the page as a fallback.
-- `lv_conf.h` exists in both `src/` and `include/` (currently identical); keep them in sync, since both dirs are on the include path.
-- Large allocations (tile slots, route polylines) go to PSRAM via `heap_caps_malloc(MALLOC_CAP_SPIRAM ...)`; LVGL draw buffers must stay in internal DMA RAM.
-- `lib/` is **gitignored** (vendored local libs such as `Yoke_Voice` for the CI1302 voice chip, ES8311, SensorLib, etc.); changes there won't be committed.
+1. **Expression system:** each `reactions/` folder becomes a named expression = eyes + brows + mouth set +
+   hands + head; the mood picks among them. Start with **talking** (the mouth constantly opens and closes,
+   cycling through that mood's mouths, with its brows/eyes held and hand gestures like fist pump, thumbs up,
+   hands together, hand to chin) and **listening** (small mouth shapes, small nods, hand to chin).
+2. A "Face" section in the studio to flip through every picture.
+3. Syllable timing from ElevenLabs alignment (`audio_event.alignment`: chars + start times per chunk;
+   1 Chinese character = 1 syllable) sent as 'M' marks in the audio stream; measure the speaker delay.
+4. Open: echo when using the phone's own speaker + mic (agent hears himself): delay mic reopen ~0.5 s,
+   AudioTrack USAGE_VOICE_COMMUNICATION. Cloned voice sounds girly: try ElevenLabs Voice Remix / Voice Design.
 
-## Non-firmware / legacy content
+## Working with the user
 
-- `src_backup_idf/` — previous ESP-IDF version of the app (root `CMakeLists.txt`, `sdkconfig*`, `dependencies.lock`, `managed_components/` belong to that era). Not built by PlatformIO.
-- `scripts/download_hangzhou_map.py` — offline tool that downloads Hangzhou tiles (AMap, ArcGIS fallback) and converts them to LVGL v9 RGB565 `.bin` for an SD card.
-- `capture_mic.py` — host-side tool (pyserial) to record/decode CI1302 microphone audio over serial using the "cias-v1" frame format (`--record`, `--decode`, etc.; see its docstring). It pairs with yoke-voice firmware, not the current `main.cpp`.
-- `ESP32-S3-Touch-AMOLED-2.06/`, `xiaozhi-esp32/`, `demo/`, `amapDemo/`, `web_prototype/`, `termux_companion/`, `livetranslatedemo/` are demos only — not part of the product. Use them for reference, don't build on them.
+- Flash the board and install the app as soon as a change builds; no need to ask. Check visual changes in
+  the PC preview first.
+- Discuss design (what he should feel / look like) before big changes; the user gives references.
+- Explain in plain words; the user is not a native English speaker.
 
-Before coding:
-1. Identify the files that need changing.
-2. Explain your implementation plan.
-3. Check for compatibility with existing code.
+## Rules
 
-Then implement the feature.
-
-After implementation:
-1. Run pio run.
-2. Fix compilation errors.
-3. Summarize all modified files.
-4. Explain how to test the feature on hardware.
+- **Never put real keys or passwords in tracked files.** `include/secrets.h` and
+  `src/amap_companion_html.h` are git-ignored. Old git history (branch `esp32-character-twin`, repo
+  `oled-animation`) contains old keys; the current repo (`twin` remote:
+  github.com/younes-makhchan/esp32-lanyangyang-digital-twin, branch `twin-main` -> `main`) does not.
+- `lv_conf.h` exists in `src/` and `include/`; keep them identical.
+- Every LVGL call from outside the LVGL task goes inside `rootmaker_display_lock()` / `_unlock()`.
+- Big buffers go to PSRAM (`heap_caps_malloc(..., MALLOC_CAP_SPIRAM)`); LVGL draw buffers stay internal.

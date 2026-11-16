@@ -62,6 +62,8 @@ class SheepLink(
     fun emotion(name: String, i: Float) = send(JSONObject().put("emo", name).put("i", i.toDouble()))
     /** Asked to do it (the sheep may sigh first when lazy); "eat" = he is fed. */
     fun ask(action: String) = send(JSONObject().put("ask", action))
+    /** Do it now, no questions asked (the studio). */
+    fun act(action: String) = send(JSONObject().put("act", action))
     fun react(name: String) = send(JSONObject().put("react", name))
     fun clock(hour: Float) = send(JSONObject().put("clock", hour.toDouble()))
     /** The sheep's own microphone on / off (audio comes on SheepAudio). */

@@ -292,21 +292,6 @@ static const ch_key_t act_nod_keys[] = {
 };
 CLIP(act_nod, "nod", 0.5f, 0);
 
-static const ch_key_t act_doze_keys[] = {
-    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 2.0f, 0.65f, S), K(CH_LID_L, 3.5f, 1, S), K(CH_LID_L, 5.3f, 1, N), K(CH_LID_L, 5.45f, 0, N), K(CH_LID_L, 6, 0.3f, S),
-    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 2.0f, 0.65f, S), K(CH_LID_R, 3.5f, 1, S), K(CH_LID_R, 5.3f, 1, N), K(CH_LID_R, 5.45f, 0, N), K(CH_LID_R, 6, 0.3f, S),
-    K(HEAD_X, 0, 0, S), K(HEAD_X, 1.5f, 0.08f, S), K(HEAD_X, 3.5f, 0.26f, S), K(HEAD_X, 5.3f, 0.3f, S), K(HEAD_X, 5.5f, -0.12f, N), K(HEAD_X, 6, 0, P),
-    K(CHEST_X, 0, 0, S), K(CHEST_X, 3.5f, 0.08f, S), K(CHEST_X, 5.5f, -0.02f, N), K(CHEST_X, 6, 0, S),
-    K(CH_BUBBLE, 0, 0, S), K(CH_BUBBLE, 3.0f, 0.2f, S), K(CH_BUBBLE, 5.2f, 0.9f, S), K(CH_BUBBLE, 5.35f, 0, N),
-    K(CH_WIDE, 0, 0, N), K(CH_WIDE, 5.3f, 0, N), K(CH_WIDE, 5.5f, 0.7f, N), K(CH_WIDE, 6, 0, S),
-    K(CH_MOUTH, 0, 0, S), K(CH_MOUTH, 5.3f, 0, N), K(CH_MOUTH, 5.5f, 0.35f, N), K(CH_MOUTH, 6, 0, S),
-    K(CH_MOUTH_KIND, 0, VIS_REST, H), K(CH_MOUTH_KIND, 5.4f, VIS_O, H), K(CH_MOUTH_KIND, 6, VIS_REST, H),
-    K(CH_OVERLAY, 0, OV_NONE, H), K(CH_OVERLAY, 2.6f, OV_ZZZ, H), K(CH_OVERLAY, 5.3f, OV_NONE, H),
-    K(EARL_Z, 0, 0, S), K(EARL_Z, 3.5f, -0.5f, S), K(EARL_Z, 5.5f, 0.3f, N), K(EARL_Z, 6, 0, P),
-    K(EARR_Z, 0, 0, S), K(EARR_Z, 3.5f, 0.5f, S), K(EARR_Z, 5.5f, -0.3f, N), K(EARR_Z, 6, 0, P),
-};
-CLIP(act_doze, "doze", 6, 0);
-
 static const ch_key_t act_scratch_head_keys[] = {
     K(UAR_Z, 0, -0.1f, S), K(UAR_Z, 0.55f, -2.3f, A), K(UAR_Z, 1.9f, -2.3f, S), K(UAR_Z, 2.4f, -0.1f, S),
     K(FAR_X, 0, 0, S), K(FAR_X, 0.55f, -1.7f, S), K(FAR_X, 1.9f, -1.7f, S), K(FAR_X, 2.4f, 0, S),
@@ -395,9 +380,9 @@ static const ch_key_t act_shy_keys[] = {
     K(UAR_Z, 0, -0.1f, S), K(UAR_Z, 0.6f, -2.0f, S), K(UAR_Z, 2.1f, -2.0f, S), K(UAR_Z, 2.5f, -0.1f, S),
     K(FAR_X, 0, 0, S), K(FAR_X, 0.6f, -1.6f, S), K(FAR_X, 2.1f, -1.6f, S), K(FAR_X, 2.5f, 0, S),
     K(FAR_Z, 0, 0, S), K(FAR_Z, 0.9f, 0.15f, S), K(FAR_Z, 1.3f, -0.1f, S), K(FAR_Z, 1.7f, 0.15f, S), K(FAR_Z, 2.1f, 0, S),
-    K(CH_SMILE, 0, 0.2f, S), K(CH_SMILE, 0.4f, 0.6f, S), K(CH_SMILE, 2.5f, 0.3f, S),
-    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 0.5f, 0.5f, S), K(CH_LID_L, 2.5f, 0.3f, S),
-    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 0.5f, 0.5f, S), K(CH_LID_R, 2.5f, 0.3f, S),
+    K(CH_SMILE, 0, 0.2f, S), K(CH_SMILE, 0.4f, 0.75f, S), K(CH_SMILE, 2.1f, 0.75f, S), K(CH_SMILE, 2.5f, 0.3f, S),
+    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 0.5f, 0.55f, S), K(CH_LID_L, 2.1f, 0.55f, S), K(CH_LID_L, 2.5f, 0.3f, S),
+    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 0.5f, 0.55f, S), K(CH_LID_R, 2.1f, 0.55f, S), K(CH_LID_R, 2.5f, 0.3f, S),
     K(CH_OVERLAY, 0, OV_NONE, H), K(CH_OVERLAY, 0.6f, OV_HEART, H), K(CH_OVERLAY, 2.0f, OV_NONE, H),
 };
 CLIP(act_shy, "shy", 2.5f, 0);
@@ -433,22 +418,13 @@ static const ch_key_t act_stomp_keys[] = {
 };
 CLIP(act_stomp, "stomp", 1.6f, 0);
 
-static const ch_key_t act_point_keys[] = {
-    K(UAR_X, 0, 0, S), K(UAR_X, 0.4f, -1.5f, A), K(UAR_X, 1.2f, -1.5f, S), K(UAR_X, 1.5f, 0, S),
-    K(UAR_Z, 0, -0.1f, S), K(UAR_Z, 0.4f, -0.3f, S), K(UAR_Z, 1.5f, -0.1f, S),
-    K(FAR_X, 0, 0, S), K(FAR_X, 0.4f, -0.15f, S), K(FAR_X, 1.5f, 0, S),
-    K(HEAD_X, 0, 0, S), K(HEAD_X, 0.4f, 0.06f, S), K(HEAD_X, 1.5f, 0, S),
-    K(CH_GAZE_X, 0, 0, S), K(CH_GAZE_Y, 0, 0, S),
-};
-CLIP(act_point, "point", 1.5f, 0);
-
 static const ch_key_t act_lick_keys[] = {
     K(CH_MOUTH_KIND, 0, VIS_LICK, H), K(CH_MOUTH_KIND, 1.05f, VIS_REST, H),
     K(CH_MOUTH, 0, 0, S), K(CH_MOUTH, 0.2f, 0.35f, S), K(CH_MOUTH, 0.9f, 0.35f, S), K(CH_MOUTH, 1.2f, 0, S),
     K(CH_DROOL, 0, 0, S), K(CH_DROOL, 0.6f, 0.6f, S), K(CH_DROOL, 1.2f, 0, S),
-    K(CH_SMILE, 0, 0.2f, S), K(CH_SMILE, 0.3f, 0.6f, S), K(CH_SMILE, 1.2f, 0.3f, S),
-    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 0.3f, 0.55f, S), K(CH_LID_L, 1.2f, 0.3f, S),
-    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 0.3f, 0.55f, S), K(CH_LID_R, 1.2f, 0.3f, S),
+    K(CH_SMILE, 0, 0.2f, S), K(CH_SMILE, 0.3f, 0.75f, S), K(CH_SMILE, 1.0f, 0.75f, S), K(CH_SMILE, 1.2f, 0.3f, S),
+    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 0.3f, 0.55f, S), K(CH_LID_L, 1.0f, 0.55f, S), K(CH_LID_L, 1.2f, 0.3f, S),
+    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 0.3f, 0.55f, S), K(CH_LID_R, 1.0f, 0.55f, S), K(CH_LID_R, 1.2f, 0.3f, S),
 };
 CLIP(act_lick, "lick", 1.2f, 0);
 
@@ -493,20 +469,6 @@ static const ch_key_t act_hum_keys[] = {
 };
 CLIP(act_hum, "hum", 4.0f, 0);
 
-static const ch_key_t act_chin_tap_keys[] = {
-    K(UAR_Z, 0, -0.1f, S), K(UAR_Z, 0.5f, -1.2f, S), K(UAR_Z, 1.9f, -1.2f, S), K(UAR_Z, 2.3f, -0.1f, S),
-    K(FAR_X, 0, 0, S), K(FAR_X, 0.5f, -1.95f, S), K(FAR_X, 0.8f, -1.8f, S), K(FAR_X, 1.0f, -1.95f, S), K(FAR_X, 1.3f, -1.8f, S), K(FAR_X, 1.5f, -1.95f, S), K(FAR_X, 1.9f, -1.9f, S), K(FAR_X, 2.3f, 0, S),
-    K(HEAD_X, 0, 0, S), K(HEAD_X, 0.5f, -0.16f, S), K(HEAD_X, 1.9f, -0.16f, S), K(HEAD_X, 2.3f, 0, S),
-    K(HEAD_Y, 0, 0, S), K(HEAD_Y, 0.5f, 0.25f, S), K(HEAD_Y, 1.9f, 0.25f, S), K(HEAD_Y, 2.3f, 0, S),
-    K(CH_GAZE_X, 0, 0, S), K(CH_GAZE_X, 0.4f, 0.5f, S), K(CH_GAZE_X, 2.0f, 0.5f, S), K(CH_GAZE_X, 2.3f, 0, S),
-    K(CH_GAZE_Y, 0, 0, S), K(CH_GAZE_Y, 0.4f, 0.9f, S), K(CH_GAZE_Y, 2.0f, 0.9f, S), K(CH_GAZE_Y, 2.3f, 0, S),
-    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 0.4f, 0.45f, S), K(CH_LID_L, 2.3f, 0.3f, S),
-    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 0.4f, 0.45f, S), K(CH_LID_R, 2.3f, 0.3f, S),
-    K(CH_MOUTH, 0, 0, S), K(CH_MOUTH, 0.6f, 0.15f, S), K(CH_MOUTH, 2.0f, 0.15f, S), K(CH_MOUTH, 2.3f, 0, S),
-    K(CH_MOUTH_KIND, 0, VIS_U, H), K(CH_MOUTH_KIND, 2.1f, VIS_REST, H),
-};
-CLIP(act_chin_tap, "chin-tap", 2.3f, 0);
-
 static const ch_key_t act_head_shake_keys[] = {
     K(HEAD_Y, 0, 0, N), K(HEAD_Y, 0.15f, -0.3f, N), K(HEAD_Y, 0.35f, 0.3f, S), K(HEAD_Y, 0.55f, -0.25f, S), K(HEAD_Y, 0.72f, 0.2f, S), K(HEAD_Y, 0.9f, 0, P),
     K(CH_BROW_L, 0, 0, S), K(CH_BROW_L, 0.15f, 0.4f, S), K(CH_BROW_L, 0.9f, 0, S),
@@ -518,8 +480,8 @@ static const ch_key_t act_sigh_keys[] = {
     K(CHEST_X, 0, 0, S), K(CHEST_X, 0.5f, -0.07f, S), K(CHEST_X, 1.0f, 0.1f, S), K(CHEST_X, 1.5f, 0, S),
     K(CH_SY, 0, 1, S), K(CH_SY, 0.5f, 1.03f, S), K(CH_SY, 1.0f, 0.98f, S), K(CH_SY, 1.5f, 1, S),
     K(HEAD_X, 0, 0, S), K(HEAD_X, 0.5f, -0.08f, S), K(HEAD_X, 1.0f, 0.14f, S), K(HEAD_X, 1.5f, 0, S),
-    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 1.0f, 0.65f, S), K(CH_LID_L, 1.5f, 0.3f, S),
-    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 1.0f, 0.65f, S), K(CH_LID_R, 1.5f, 0.3f, S),
+    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 0.4f, 0.65f, S), K(CH_LID_L, 1.2f, 0.65f, S), K(CH_LID_L, 1.5f, 0.3f, S),
+    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 0.4f, 0.65f, S), K(CH_LID_R, 1.2f, 0.65f, S), K(CH_LID_R, 1.5f, 0.3f, S),
     K(CH_MOUTH, 0, 0, S), K(CH_MOUTH, 0.9f, 0.3f, S), K(CH_MOUTH, 1.4f, 0, S),
     K(CH_MOUTH_KIND, 0, VIS_O, H), K(CH_MOUTH_KIND, 1.4f, VIS_REST, H),
     K(EARL_Z, 0, 0, S), K(EARL_Z, 1.0f, -0.4f, S), K(EARL_Z, 1.5f, 0, S),
@@ -560,8 +522,8 @@ static const ch_key_t act_cry_keys[] = {
     K(CH_BROW_R, 0, 0, S), K(CH_BROW_R, 0.3f, -0.9f, S), K(CH_BROW_R, 3.0f, -0.4f, S),
     K(CH_SMILE, 0, 0, S), K(CH_SMILE, 0.3f, -1, S), K(CH_SMILE, 3.0f, -0.6f, S),
     K(CH_MOUTH, 0, 0, S), K(CH_MOUTH, 0.4f, 0.5f, S), K(CH_MOUTH, 0.8f, 0.2f, S), K(CH_MOUTH, 1.2f, 0.5f, S), K(CH_MOUTH, 1.6f, 0.2f, S), K(CH_MOUTH, 2.0f, 0.5f, S), K(CH_MOUTH, 2.4f, 0.2f, S), K(CH_MOUTH, 3.0f, 0, S),
-    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 0.4f, 0.8f, S), K(CH_LID_L, 3.0f, 0.4f, S),
-    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 0.4f, 0.8f, S), K(CH_LID_R, 3.0f, 0.4f, S),
+    K(CH_LID_L, 0, 0.3f, S), K(CH_LID_L, 0.4f, 0.95f, S), K(CH_LID_L, 2.7f, 0.95f, S), K(CH_LID_L, 3.0f, 0.3f, S),
+    K(CH_LID_R, 0, 0.3f, S), K(CH_LID_R, 0.4f, 0.95f, S), K(CH_LID_R, 2.7f, 0.95f, S), K(CH_LID_R, 3.0f, 0.3f, S),
     K(HEAD_X, 0, 0, S), K(HEAD_X, 0.5f, 0.25f, S), K(HEAD_X, 2.6f, 0.25f, S), K(HEAD_X, 3.0f, 0.05f, S),
     K(UAL_Z, 0, 0.1f, S), K(UAL_Z, 0.5f, 1.7f, S), K(UAL_Z, 2.6f, 1.7f, S), K(UAL_Z, 3.0f, 0.1f, S),
     K(UAR_Z, 0, -0.1f, S), K(UAR_Z, 0.5f, -1.7f, S), K(UAR_Z, 2.6f, -1.7f, S), K(UAR_Z, 3.0f, -0.1f, S),
@@ -584,16 +546,6 @@ static const ch_key_t act_cheer_keys[] = {
     K(CH_OVERLAY, 0, OV_EXCLAIM, H), K(CH_OVERLAY, 1.6f, OV_NONE, H),
 };
 CLIP(act_cheer, "cheer", 2.0f, 0);
-
-static const ch_key_t act_flinch_keys[] = {
-    K(CH_SY, 0, 1, N), K(CH_SY, 0.1f, 0.95f, N), K(CH_SY, 0.5f, 1, P),
-    K(HEAD_X, 0, 0, N), K(HEAD_X, 0.1f, -0.1f, N), K(HEAD_X, 0.5f, 0, P),
-    K(CH_WIDE, 0, 0.5f, N), K(CH_WIDE, 0.5f, 0.5f, S), K(CH_WIDE, 0.8f, 0, S),
-    K(CH_GAZE_X, 0, 0, N), K(CH_GAZE_Y, 0, 0, N),
-    K(EARL_Z, 0, 0, N), K(EARL_Z, 0.1f, 0.5f, N), K(EARL_Z, 0.8f, 0, P),
-    K(EARR_Z, 0, 0, N), K(EARR_Z, 0.1f, -0.5f, N), K(EARR_Z, 0.8f, 0, P),
-};
-CLIP(act_flinch, "flinch", 0.8f, 0);
 
 /* ------------------------------------------------------------------ lookup */
 
@@ -635,14 +587,11 @@ const ch_clip_t *ch_clip_action(int action)
     case ACT_LAUGH:        return &act_laugh;
     case ACT_SHY:          return &act_shy;
     case ACT_EAT:          return &act_eat;
-    case ACT_DOZE:         return &act_doze;
     case ACT_STOMP:        return &act_stomp;
-    case ACT_POINT:        return &act_point;
     case ACT_LICK:         return &act_lick;
     case ACT_SHIVER:       return &act_shiver;
     case ACT_LOOK_AROUND:  return &act_look_around;
     case ACT_HUM:          return &act_hum;
-    case ACT_CHIN_TAP:     return &act_chin_tap;
     case ACT_NOD:          return &act_nod;
     case ACT_HEAD_SHAKE:   return &act_head_shake;
     case ACT_SIGH:         return &act_sigh;
@@ -650,7 +599,6 @@ const ch_clip_t *ch_clip_action(int action)
     case ACT_JUMP:         return &act_jump;
     case ACT_CRY:          return &act_cry;
     case ACT_CHEER:        return &act_cheer;
-    case ACT_FLINCH:       return &act_flinch;
     default:               return NULL;
     }
 }

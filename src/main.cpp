@@ -32,19 +32,28 @@ void setup()
         sheep_set_tap_handler(phone_link_send_tap);     // a tap on the sheep: "listen to me"
         rootmaker_display_unlock();
     }
-    phone_link_start();                                 // the phone app: ears, brain and voice
-    voice_start();                                      // the sheep's own microphone and speaker (Yoke Voice)
+    // WiFi and the voice chip start when 开始 is pressed (loop), not at power-on.
 }
 
 void loop()
 {
-    // Physical button: wakes the screen when it is off; otherwise unused for now.
+    // Physical button: wakes the screen when it is off; on the home page it works like 开始.
     Button_event_t ev = board.rootmaker.btn.update();
-    if (ev != BTN_EVENT_NONE && launcher_sleeping()) {
+    if (ev != BTN_EVENT_NONE && (launcher_sleeping() || launcher_on_home())) {
         if (rootmaker_display_lock(50)) {
-            launcher_wake();
+            if (launcher_sleeping()) launcher_wake();
+            else launcher_start();
             rootmaker_display_unlock();
         }
+    }
+
+    // 开始 pressed: start everything once (outside the LVGL lock: WiFi and UART setup take a while)
+    static bool started = false;
+    if (!started && launcher_take_start()) {
+        started = true;
+        Serial.println("[main] start: phone link + voice");
+        phone_link_start();                             // the phone app: the agent's ears and voice
+        voice_start();                                  // the sheep's own microphone and speaker (Yoke Voice)
     }
     delay(20);
 }

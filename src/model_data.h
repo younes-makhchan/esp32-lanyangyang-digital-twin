@@ -3,10 +3,18 @@
 #include <stdint.h>
 
 #define SHEEP_MDL_VERTS 6350
-#define SHEEP_MDL_TRIS 7880
+#define SHEEP_MDL_TRIS 7874
 #define SHEEP_MDL_BONES 32
 #define SHEEP_MDL_TEX 256
 #define SHEEP_MDL_RIG 1   /* arms freed from the wool, ears and jaw added */
+/* palms to fill the hands (Meshy curled them into rings): centre, radii, colour; 0 = L, 1 = R */
+#define SHEEP_MDL_PALM_X(i) ((i) == 0 ? 0.3347f : -0.3366f)
+#define SHEEP_MDL_PALM_RX(i) ((i) == 0 ? 0.0267f : 0.0274f)
+#define SHEEP_MDL_PALM_Y(i) ((i) == 0 ? 0.3334f : 0.3392f)
+#define SHEEP_MDL_PALM_RY(i) ((i) == 0 ? 0.0329f : 0.0336f)
+#define SHEEP_MDL_PALM_Z(i) ((i) == 0 ? 0.0803f : 0.0753f)
+#define SHEEP_MDL_PALM_RZ(i) ((i) == 0 ? 0.0518f : 0.0494f)
+#define SHEEP_MDL_PALM_RGB 0xFBBE9F
 #define SHEEP_MDL_MIN_Y -0.00014f
 #define SHEEP_MDL_MAX_Y 1.70118f
 
@@ -54,9 +62,11 @@ extern const uint16_t sheep_mdl_texture[];
 
 /* Face variants: patches of the texture to copy in. Variant k of a patch = px + k*w*h. */
 #define SHEEP_MDL_FACE 1
-#define SHEEP_MDL_EYE_VARIANTS 4      /* open, half, closed, happy */
-#define SHEEP_MDL_MOUTH_VARIANTS 5    /* closed, half, open, O, smile */
+#define SHEEP_MDL_EYE_VARIANTS 7      /* open, half, closed, happy, dot, squeeze, ring */
+#define SHEEP_MDL_BROW_VARIANTS 5     /* normal, angry, worried, up, one */
+#define SHEEP_MDL_MOUTH_VARIANTS 12   /* closed, half, open, O, smile, grin, teeth, scream, wavy, frown, pout, flat */
 #define SHEEP_MDL_EYE_PATCHES 6
+#define SHEEP_MDL_BROW_PATCHES 22
 #define SHEEP_MDL_MOUTH_PATCHES 5
 #define SHEEP_MDL_NOSE_X 0.0000f
 #define SHEEP_MDL_NOSE_Y 0.9500f
@@ -69,5 +79,6 @@ extern const uint16_t sheep_mdl_texture[];
 #define SHEEP_MDL_MOUTH_Z 0.4454f
 typedef struct { uint16_t x, y, w, h; uint32_t px; } sheep_mdl_patch_t;
 extern const sheep_mdl_patch_t sheep_mdl_eye_patch[];
+extern const sheep_mdl_patch_t sheep_mdl_brow_patch[];
 extern const sheep_mdl_patch_t sheep_mdl_mouth_patch[];
 extern const uint16_t sheep_mdl_patch_px[];

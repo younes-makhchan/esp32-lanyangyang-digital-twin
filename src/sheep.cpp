@@ -18,7 +18,7 @@
 #define FRAME_MS  16
 #define BG_HEX    0x000000
 
-static lv_obj_t     *s_scr = NULL, *s_canvas = NULL, *s_stats = NULL, *s_state_lbl = NULL, *s_link_dot = NULL;
+static lv_obj_t     *s_scr = NULL, *s_canvas = NULL;
 static lv_obj_t     *s_z[3] = { NULL, NULL, NULL };
 static lv_obj_t     *s_mark = NULL;             /* "?", "!", a note: next to his head */
 static lv_timer_t   *s_timer = NULL;
@@ -58,7 +58,7 @@ static int find_action(const char *n)
 
 static int find_react(const char *n)
 {
-    static const char *names[RE_COUNT] = { "drool", "scared", "giggle", "worried", "question", "surprise", "love", "disgust" };
+    static const char *names[RE_COUNT] = { "drool", "scared", "giggle", "worried", "question", "surprise", "love" };
     for (int i = 0; i < RE_COUNT; i++) if (!strcmp(n, names[i])) return i;
     return -1;
 }
@@ -74,11 +74,10 @@ static const demo_t DEMO[] = {
     { SHEEP_IDLE,   "calm",    0,    "belly-rub" },
     { SHEEP_IDLE,   "calm",    0,    "scratch-head" },
     { SHEEP_IDLE,   "calm",    0,    "hum" },
-    { SHEEP_IDLE,   "calm",    0,    "doze" },
     { SHEEP_IDLE,   "calm",    0,    "eat" },
     { SHEEP_IDLE,   "calm",    0,    "look-around" },
     { SHEEP_LISTEN, "calm",    0,    NULL },
-    { SHEEP_THINK,  "calm",    0,    "chin-tap" },
+    { SHEEP_THINK,  "calm",    0,    "scratch-head" },
     { SHEEP_TALK,   "calm",    0.5f, NULL },
     { SHEEP_TALK,   "happy",   0.8f, NULL },
     { SHEEP_TALK,   "excited", 0.9f, "cheer" },
@@ -147,6 +146,10 @@ static r3d_box_t draw_mark(int kind, int cx, int cy, float s)
     return b;
 }
 
+/* Overlay places were set for the 200 px sheep: shrink them towards the centre with him. */
+static int ox(float x) { return (int)(W / 2 + (x - W / 2) * SHEEP_SIZE); }
+static int oy(float y) { return (int)(H / 2 + (y - H / 2) * SHEEP_SIZE); }
+
 static void update_overlays(const ch_pose_t *p, float t, r3d_box_t *extra)
 {
     int ov = (int)p->v[CH_OVERLAY];
@@ -156,7 +159,7 @@ static void update_overlays(const ch_pose_t *p, float t, r3d_box_t *extra)
     float zvis = ov == OV_ZZZ ? 1.0f : 0.0f;
     for (int i = 0; i < 3; i++) {
         float ph = fmodf(t / 2.4f + i / 3.0f, 1.0f);
-        lv_obj_set_pos(s_z[i], 160 + (int)(ph * 24 + 4 * sinf(ph * 9 + i)), 70 - (int)(ph * 50));
+        lv_obj_set_pos(s_z[i], ox(160 + ph * 24 + 4 * sinf(ph * 9 + i)), oy(70 - ph * 50));
         lv_obj_set_style_opa(s_z[i], (lv_opa_t)(255 * zvis * sinf(ph * PI)), 0);
     }
 
@@ -175,7 +178,7 @@ static void update_overlays(const ch_pose_t *p, float t, r3d_box_t *extra)
         if (strcmp(lv_label_get_text(s_mark), txt)) lv_label_set_text(s_mark, txt);
         lv_obj_set_style_text_color(s_mark, lv_color_hex(col), 0);
         int dy = ov == OV_NOTE ? (int)(6 * sinf(t * 4)) : 0;
-        lv_obj_set_pos(s_mark, 172, 40 - (int)(8 * (bounce - 1)) + dy);
+        lv_obj_set_pos(s_mark, ox(172), oy(40 - 8 * (bounce - 1) + dy));
         lv_obj_set_style_opa(s_mark, (lv_opa_t)(255 * pop), 0);
     } else {
         lv_obj_set_style_opa(s_mark, 0, 0);
@@ -184,7 +187,7 @@ static void update_overlays(const ch_pose_t *p, float t, r3d_box_t *extra)
     /* heart and anger mark: drawn into the frame */
     if (ov == OV_HEART || ov == OV_ANGER) {
         float pulse = ov == OV_HEART ? 1.0f + 0.12f * sinf(t * 9) : 1.0f + 0.15f * fabsf(sinf(t * 6));
-        *extra = draw_mark(ov, 180, 52, pop * pulse);
+        *extra = draw_mark(ov, ox(180), oy(52), SHEEP_SIZE * pop * pulse);
     }
 }
 
@@ -256,27 +259,17 @@ static void frame_cb(lv_timer_t *tm)
     }
     s_prev = box;
 
+    /* speed, in the serial log every 10 s (nothing on screen but him) */
     s_frames++;
     uint32_t el = now - s_fps_t0;
-    if (el >= 1000) {
-        uint32_t fps10 = s_frames * 10000 / el;
-        uint32_t ms10 = s_frames ? s_render_us / s_frames / 100 : 0;
+    if (el >= 10000) {
         char drv[40];
         ch_describe_drives(drv, sizeof(drv));
-        lv_label_set_text_fmt(s_stats, "%lu.%lu fps  %lu.%lu ms   %s",
-                              (unsigned long)(fps10 / 10), (unsigned long)(fps10 % 10),
-                              (unsigned long)(ms10 / 10), (unsigned long)(ms10 % 10), drv);
+        Serial.printf("[sheep] %lu fps, %lu us/frame, %s\n", (unsigned long)(s_frames * 1000 / el),
+                      (unsigned long)(s_frames ? s_render_us / s_frames : 0), drv);
         s_fps_t0 = now;
         s_frames = 0;
         s_render_us = 0;
-    }
-    /* what he is doing, on top (for testing) */
-    static uint32_t lbl_ms = 0;
-    if (now - lbl_ms > 150) {
-        lbl_ms = now;
-        char d[64];
-        ch_describe(d, sizeof(d));
-        if (strcmp(d, lv_label_get_text(s_state_lbl))) lv_label_set_text(s_state_lbl, d);
     }
 }
 
@@ -364,33 +357,6 @@ lv_obj_t *sheep_init(void)
     lv_obj_set_style_text_font(s_mark, &lv_font_montserrat_22, 0);
     lv_label_set_text(s_mark, "");
     lv_obj_set_style_opa(s_mark, 0, 0);
-
-    s_state_lbl = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_state_lbl, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(s_state_lbl, lv_color_hex(0xE2E8F0), 0);
-    lv_obj_set_style_bg_color(s_state_lbl, lv_color_hex(0x1E293B), 0);
-    lv_obj_set_style_bg_opa(s_state_lbl, LV_OPA_80, 0);
-    lv_obj_set_style_radius(s_state_lbl, 10, 0);
-    lv_obj_set_style_pad_hor(s_state_lbl, 10, 0);
-    lv_obj_set_style_pad_ver(s_state_lbl, 3, 0);
-    lv_obj_align(s_state_lbl, LV_ALIGN_TOP_MID, 0, 12);
-    lv_label_set_text(s_state_lbl, "");
-
-    /* phone link: grey = no phone, green = connected */
-    s_link_dot = lv_obj_create(s_scr);
-    lv_obj_set_size(s_link_dot, 10, 10);
-    lv_obj_set_style_radius(s_link_dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_border_width(s_link_dot, 0, 0);
-    lv_obj_set_style_bg_color(s_link_dot, lv_color_hex(0x475569), 0);
-    lv_obj_set_style_bg_opa(s_link_dot, LV_OPA_COVER, 0);
-    lv_obj_remove_flag(s_link_dot, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_align(s_link_dot, LV_ALIGN_TOP_RIGHT, -16, 18);
-
-    s_stats = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_stats, &lv_font_montserrat_10, 0);
-    lv_obj_set_style_text_color(s_stats, lv_color_hex(0x64748B), 0);
-    lv_label_set_text(s_stats, "");
-    lv_obj_align(s_stats, LV_ALIGN_BOTTOM_MID, 0, -4);
 
     s_timer = lv_timer_create(frame_cb, FRAME_MS, NULL);
     lv_timer_pause(s_timer);
@@ -501,7 +467,7 @@ void sheep_viseme(char v, float size)
 
 void sheep_set_link(bool connected)
 {
-    if (s_link_dot) lv_obj_set_style_bg_color(s_link_dot, lv_color_hex(connected ? 0x22C55E : 0x475569), 0);
+    (void)connected;                                    /* nothing on screen but him */
 }
 
 void sheep_set_tap_handler(sheep_tap_cb_t cb)

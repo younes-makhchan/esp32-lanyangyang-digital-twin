@@ -39,11 +39,11 @@ void sheep_set_mood(int mood);
 /** @brief How he feels: calm happy excited angry scared sad shy smug sleepy, intensity 0..1. false = unknown. */
 bool sheep_emotion(const char *name, float intensity);
 
-/** @brief Play a scene now: yawn startle wake scratch-head belly-rub wave hide laugh shy eat doze stomp point lick
- *  shiver look-around hum chin-tap nod head-shake sigh stretch jump cry cheer flinch. false = unknown. */
+/** @brief Play a scene now: yawn startle wake scratch-head belly-rub wave hide laugh shy eat stomp lick
+ *  shiver look-around hum nod head-shake sigh stretch jump cry cheer. false = unknown. */
 bool sheep_action(const char *name);
 
-/** @brief React to what the child is saying: drool scared giggle worried question surprise love disgust. */
+/** @brief React to what the child is saying: drool scared giggle worried question surprise love. */
 bool sheep_react(const char *name);
 
 /** @brief One "mm-hmm" nod (while listening: the child's words are coming in). */

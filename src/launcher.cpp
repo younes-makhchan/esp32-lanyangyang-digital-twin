@@ -11,13 +11,6 @@
 extern const lv_font_t font_chinese_16;
 extern const lv_font_t font_chinese_20;
 
-typedef struct {
-    const char *name;                   /* label under the icon */
-    const char *symbol;                 /* LV_SYMBOL_* drawn in the icon (or NULL: use draw_icon) */
-    void      (*draw_icon)(lv_obj_t *icon);   /* custom drawing inside the icon circle */
-    uint32_t    color;                  /* icon background, 0xRRGGBB */
-    void      (*open)(void);
-} launcher_app_t;
 
 /* Home screen untouched this long -> backlight off (a touch or the button wakes it). */
 #define SLEEP_AFTER_MS 13000
@@ -31,6 +24,7 @@ static lv_obj_t *s_bri_label  = NULL;
 static lv_obj_t *s_sheep_scr  = NULL;
 static lv_obj_t *s_sleep_scr  = NULL;   /* plain black; catches the waking touch so it never taps an icon */
 static uint32_t  s_home_since = 0;      /* when the home screen came up (for the idle test) */
+static volatile bool s_start_req = false;   /* 开始 pressed: main.cpp starts the WiFi link and the voice */
 static view_t    s_view       = VIEW_HOME;
 
 static void show_home(void);
@@ -39,14 +33,6 @@ static void show_sheep(void);
 static void draw_sun_icon(lv_obj_t *icon);
 static void draw_sheep_icon(lv_obj_t *icon);
 static void battery_update(void);
-
-/* ----------------------------------------------------------------- apps */
-
-static const launcher_app_t s_apps[] = {
-    { "亮度", NULL, draw_sun_icon,  0xD97706, show_brightness },
-    { "懒羊羊", NULL, draw_sheep_icon, 0xEAB308, show_sheep },
-    /* More apps: { "名称", LV_SYMBOL_xxx, NULL, 0xRRGGBB, open_function }, */
-};
 
 /* --------------------------------------------------------------- screens */
 
@@ -90,10 +76,16 @@ static void sleep_touch_cb(lv_event_t *e)
     if (s_view == VIEW_SLEEP) show_home();
 }
 
-static void app_clicked_cb(lv_event_t *e)
+static void start_cb(lv_event_t *e)
 {
-    const launcher_app_t *app = (const launcher_app_t *)lv_event_get_user_data(e);
-    if (app && app->open) app->open();
+    (void)e;
+    launcher_start();
+}
+
+static void brightness_cb(lv_event_t *e)
+{
+    (void)e;
+    show_brightness();
 }
 
 static void back_cb(lv_event_t *e)
@@ -115,53 +107,60 @@ static void add_back_button(lv_obj_t *scr)
     lv_obj_center(bl);
 }
 
+/* The home page: the sheep's face, his name, a big 开始 button (and brightness: the small sun at the bottom).
+   Nothing runs until 开始: no WiFi, no voice chip, no 3D. */
 static void build_home(void)
 {
     s_home_scr = lv_obj_create(NULL);
     style_screen(s_home_scr);
-    lv_obj_set_flex_flow(s_home_scr, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_flex_align(s_home_scr, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(s_home_scr, 14, 0);
-    lv_obj_set_style_pad_gap(s_home_scr, 12, 0);
 
-    for (size_t i = 0; i < sizeof(s_apps) / sizeof(s_apps[0]); i++) {
-        lv_obj_t *cell = lv_obj_create(s_home_scr);
-        lv_obj_set_size(cell, 84, 96);
-        lv_obj_set_style_bg_opa(cell, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(cell, 0, 0);
-        lv_obj_set_style_pad_all(cell, 0, 0);
-        lv_obj_set_style_pad_gap(cell, 6, 0);
-        lv_obj_set_style_opa(cell, LV_OPA_60, LV_STATE_PRESSED);
-        lv_obj_remove_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(cell, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_add_event_cb(cell, app_clicked_cb, LV_EVENT_CLICKED, (void *)&s_apps[i]);
+    lv_obj_t *face = lv_obj_create(s_home_scr);
+    lv_obj_set_size(face, 64, 64);
+    lv_obj_set_style_radius(face, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(face, lv_color_hex(0xEAB308), 0);
+    lv_obj_set_style_bg_opa(face, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(face, 0, 0);
+    lv_obj_set_style_pad_all(face, 0, 0);
+    lv_obj_remove_flag(face, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(face, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(face, LV_ALIGN_CENTER, 0, -70);
+    draw_sheep_icon(face);
 
-        lv_obj_t *icon = lv_obj_create(cell);
-        lv_obj_set_size(icon, 64, 64);
-        lv_obj_set_style_radius(icon, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_color(icon, lv_color_hex(s_apps[i].color), 0);
-        lv_obj_set_style_bg_opa(icon, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(icon, 0, 0);
-        lv_obj_set_style_pad_all(icon, 0, 0);
-        lv_obj_remove_flag(icon, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_remove_flag(icon, LV_OBJ_FLAG_CLICKABLE);      /* the cell takes the tap */
+    lv_obj_t *name = lv_label_create(s_home_scr);
+    lv_label_set_text(name, "懒羊羊");
+    lv_obj_set_style_text_font(name, &font_chinese_20, 0);
+    lv_obj_set_style_text_color(name, lv_color_white(), 0);
+    lv_obj_align(name, LV_ALIGN_CENTER, 0, -18);
 
-        if (s_apps[i].draw_icon) {
-            s_apps[i].draw_icon(icon);
-        } else {
-            lv_obj_t *sym = lv_label_create(icon);
-            lv_label_set_text(sym, s_apps[i].symbol);
-            lv_obj_set_style_text_font(sym, &lv_font_montserrat_24, 0);
-            lv_obj_set_style_text_color(sym, lv_color_white(), 0);
-            lv_obj_center(sym);
-        }
+    lv_obj_t *btn = lv_button_create(s_home_scr);
+    lv_obj_set_size(btn, 120, 50);
+    lv_obj_align(btn, LV_ALIGN_CENTER, 0, 30);
+    lv_obj_set_style_radius(btn, 25, 0);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(0xFACC15), 0);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(0xCA8A04), LV_STATE_PRESSED);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_add_event_cb(btn, start_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *bl = lv_label_create(btn);
+    lv_label_set_text(bl, "开始");
+    lv_obj_set_style_text_font(bl, &font_chinese_20, 0);
+    lv_obj_set_style_text_color(bl, lv_color_hex(0x4A3000), 0);
+    lv_obj_center(bl);
 
-        lv_obj_t *name = lv_label_create(cell);
-        lv_label_set_text(name, s_apps[i].name);
-        lv_obj_set_style_text_font(name, &font_chinese_16, 0);
-        lv_obj_set_style_text_color(name, lv_color_white(), 0);
-    }
+    lv_obj_t *bri = lv_obj_create(s_home_scr);
+    lv_obj_set_size(bri, 64, 64);                       /* the sun is drawn for 64 px: shown at 60 % */
+    lv_obj_set_style_transform_pivot_x(bri, 32, 0);
+    lv_obj_set_style_transform_pivot_y(bri, 32, 0);
+    lv_obj_set_style_transform_scale(bri, 154, 0);
+    lv_obj_set_style_radius(bri, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(bri, lv_color_hex(0xD97706), 0);
+    lv_obj_set_style_bg_opa(bri, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(bri, 0, 0);
+    lv_obj_set_style_pad_all(bri, 0, 0);
+    lv_obj_set_style_opa(bri, LV_OPA_60, LV_STATE_PRESSED);
+    lv_obj_remove_flag(bri, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(bri, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_add_event_cb(bri, brightness_cb, LV_EVENT_CLICKED, NULL);
+    draw_sun_icon(bri);
 }
 
 static void build_sleep(void)
@@ -447,10 +446,28 @@ void launcher_init(void)
     lv_timer_create(battery_timer_cb, 10000, NULL);
     build_brightness();
     build_sleep();
-    s_sheep_scr = sheep_init();
-    add_back_button(s_sheep_scr);
+    s_sheep_scr = sheep_init();                     /* only the sheep on screen: no back button */
     lv_timer_create(tick_cb, 200, NULL);
-    show_sheep();                                   /* the sheep is the device: start there (back = home) */
+    show_home();                                    /* the home page; 开始 starts everything */
+}
+
+void launcher_start(void)
+{
+    if (s_view == VIEW_SHEEP) return;
+    s_start_req = true;
+    show_sheep();
+}
+
+bool launcher_take_start(void)
+{
+    if (!s_start_req) return false;
+    s_start_req = false;
+    return true;
+}
+
+bool launcher_on_home(void)
+{
+    return s_view == VIEW_HOME;
 }
 
 void launcher_wake(void)

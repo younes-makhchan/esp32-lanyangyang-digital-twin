@@ -45,14 +45,11 @@ typedef enum {
     ACT_LAUGH,          /* belly laugh, leans back */
     ACT_SHY,            /* blush, looks away, rubs the back of the head */
     ACT_EAT,            /* chews something, happy */
-    ACT_DOZE,           /* nods off for a few seconds and jerks awake */
     ACT_STOMP,          /* angry: stamps, arms out */
-    ACT_POINT,          /* points at you */
     ACT_LICK,           /* licks lips, drool */
     ACT_SHIVER,         /* trembles, hugs himself, looks around */
     ACT_LOOK_AROUND,    /* bored: looks left, right, sighs */
     ACT_HUM,            /* sways, head bobs, ♪ */
-    ACT_CHIN_TAP,       /* thinking: looks up, taps chin */
     ACT_NOD,            /* one "mm-hmm" */
     ACT_HEAD_SHAKE,     /* no no no */
     ACT_SIGH,
@@ -60,12 +57,11 @@ typedef enum {
     ACT_JUMP,           /* surprise/joy jump */
     ACT_CRY,
     ACT_CHEER,          /* arms up, hop */
-    ACT_FLINCH,         /* tapped: a small flinch, looks at you */
     ACT_COUNT
 } ch_action_t;
 
 /** Reactions to what the child is saying (from the phone's keyword spotting). */
-typedef enum { RE_DROOL, RE_SCARED, RE_GIGGLE, RE_WORRIED, RE_QUESTION, RE_SURPRISE, RE_LOVE, RE_DISGUST, RE_COUNT } ch_react_t;
+typedef enum { RE_DROOL, RE_SCARED, RE_GIGGLE, RE_WORRIED, RE_QUESTION, RE_SURPRISE, RE_LOVE, RE_COUNT } ch_react_t;
 
 void ch_init(void);
 void ch_tick(float dt);
@@ -98,7 +94,7 @@ void ch_set_idle_interval(float min_s, float max_s);
 /* ------------------------------------------------------------------ drives: his inner life
  * Needs that grow with time and change with events, and choose what he does on his own:
  *   sleepy - grows while awake (fast when alone and bored, faster at night / after lunch / after
- *            eating), drains while asleep. High: heavy lids, yawns, dozes off even while you talk,
+ *            eating), drains while asleep. High: heavy lids, yawns, nods off when left alone,
  *            yawns and falls asleep. Woken while still sleepy: grumpy ("啊？我没睡！").
  *   hungry - grows slowly (faster before meal times); food words make it worse and snap him awake.
  *            High: belly rubs, licking, drool; he complains (event), and it can wake him up.

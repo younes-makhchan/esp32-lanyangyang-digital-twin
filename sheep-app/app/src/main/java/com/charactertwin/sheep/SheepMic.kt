@@ -9,11 +9,11 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * The sheep's microphone as a source for Ears: the voice chip sends raw Opus packets (16 kHz mono,
- * 40 ms each); they are decoded here (Android's own Opus decoder) and handed to the recognizer as
+ * The sheep's microphone as an AudioSource: the voice chip sends raw Opus packets (16 kHz mono,
+ * 40 ms each); they are decoded here (Android's own Opus decoder) and handed on as
  * 16 kHz PCM. begin() before the sheep starts recording, end() when done listening.
  */
-class SheepMic : Ears.Source {
+class SheepMic : AudioSource {
     private val queue = LinkedBlockingQueue<ShortArray>()
     @Volatile private var on = false
     private var codec: MediaCodec? = null
