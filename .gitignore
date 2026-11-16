@@ -11,18 +11,13 @@ include/secrets.h
 __pycache__/
 *.pyc
 # 3D sheep model is committed (moving between machines); big phone models stay out
-android/models/
 
 
 # Generated from src/amap_companion.html with the real keys filled in
 src/amap_companion_html.h
 
-# android/: only the prebuilt libs used by sheep-app are kept
-android/.gradle/
-android/.tools/
-android/local.properties
-android/app/build/
-android/app/src/main/assets/index.html
+# android/: the old sherpa / Qwen phone app, no longer used (kept only on the old PC)
+android/
 
 tools/preview/out/
 tools/preview/preview

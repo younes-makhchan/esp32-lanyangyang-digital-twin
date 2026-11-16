@@ -86,8 +86,9 @@ cd tools/preview && make && ./preview out 4 4 0.2:act=wave 2:emo=happy:0.95 3:fa
   emotion/gesture lists), `Agent` (ElevenLabs WebSocket), `StudioPanel`, `SheepLink` / `SheepAudio`,
   `SheepMic` / `SheepVoice`, `PhoneMic` / `PhoneSpeaker`, `Mind` (drives copy + keyword reactions).
 - `reactions/` the user's screenshots from the cartoon, one folder per expression (angry, happy, talking,
-  idlelistenign, screem, sad, sadpainful, upset, shocked, bored, confused, teeth): the reference for faces.
-- Legacy, not built: `android/` (old sherpa/Qwen app libs), `src_backup_idf/`, demo folders.
+  idle-listening, scream, sad, sad-pain, upset, shocked, bored, confused, teeth), files named by what they
+  show (e.g. `talking/08-grin-thumbs-up.png`): the reference for faces.
+- Legacy, not built: `src_backup_idf/`, demo folders. (The old `android/` app was removed from git.)
 
 ## Design decisions so far (keep them)
 

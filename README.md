@@ -29,7 +29,7 @@ body acting out what he says.
 | Model glue | `src/sheep.*`, `src/sheep_model.*` | Poses the bones and picks the face from the character every frame; touch handling. |
 | Phone link | `src/phone_link.*` | Joins the phone hotspot, JSON-lines TCP link to the app (protocol documented in `phone_link.h`). |
 | Voice | `src/voice.*` | Yoke Voice module (CI1302) on UART1: mic → Opus → phone, phone → PCM → speaker, mouth follows loudness. |
-| Phone app | `sheep-app/` | Kotlin Android app "SheepBuddy": bridges the sheep's mic and speaker to the ElevenLabs agent (`Agent.kt`, `AgentChat.kt`), turns its tool calls into the sheep's feelings and scenes, keeps his mind. Old path (no agent ID): sherpa-onnx ASR + Qwen + TTS. |
+| Phone app | `sheep-app/` | Kotlin Android app "SheepBuddy": bridges the sheep's mic and speaker to the ElevenLabs agent (`Agent.kt`, `AgentChat.kt`), turns its tool calls into the sheep's feelings and scenes, keeps his mind. |
 | Model converter | `scripts/glb_to_model.py` | Turns a rigged, textured `.glb` (e.g. from Meshy AI) into `src/model_data.c/.h` for the board. |
 | PC preview | `tools/preview/` | Builds the same character + renderer on a PC and renders scenes to GIF, so you can try animations without flashing. |
 
@@ -95,15 +95,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 - The Android SDK path goes in `sheep-app/local.properties` (`sdk.dir=...`, git-ignored).
-- The app links `android/app/libs/sherpa-onnx-2.0.1.aar` (kept in the repo, ~48 MB).
-- **Only for the old path** (no agent): the speech-recognition model (not in git, ~200 MB). Download the sherpa-onnx streaming zipformer zh-en model
-  (`sherpa-onnx-...-streaming-zipformer-transducer-zh-en-...`) and push it into the app's files:
-  ```bash
-  adb push <model-dir> /data/local/tmp/asr
-  adb shell run-as com.charactertwin.sheep mkdir -p files/models
-  adb shell run-as com.charactertwin.sheep cp -r /data/local/tmp/asr files/models/asr
-  ```
-  The folder must contain `encoder.int8.onnx`, `decoder.onnx`, `joiner.int8.onnx` and `tokens.txt`.
 
 ### 6. ElevenLabs agent
 
@@ -154,8 +145,9 @@ history (up to commit `c2321f5`).
 ## Notes
 
 - 懒羊羊 is a character from *Pleasant Goat and Big Big Wolf* (喜羊羊与灰太狼). This is a personal, non-commercial
-  fan project; no character model or artwork is distributed here.
-- Qwen, ElevenLabs and sherpa-onnx have their own terms and licences; use your own keys.
+  fan project. The character belongs to its owners; the 3D model (made with Meshy AI) and the reference
+  screenshots in `reactions/` are here only for this project.
+- ElevenLabs has its own terms; use your own keys.
 
 ## License
 
