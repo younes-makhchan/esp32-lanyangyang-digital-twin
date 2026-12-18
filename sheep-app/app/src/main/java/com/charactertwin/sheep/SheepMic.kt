@@ -48,9 +48,23 @@ class SheepMic : AudioSource {
 
     override fun open() = true
 
+    /** Real sound, or silence only for the time really missing (Wi-Fi brings packets in bursts: a fixed
+     *  100 ms of silence per wait stretched the child's words). */
     override fun next(): ShortArray? {
-        val c = queue.poll(100, TimeUnit.MILLISECONDS) ?: return NOTHING
-        return if (c === END) null else c
+        val c = queue.poll(100, TimeUnit.MILLISECONDS)
+        val now = System.currentTimeMillis()
+        if (c === END) return null
+        if (c != null) { heardUntil = maxOf(heardUntil, now) + c.size * 1000L / Pcm.RATE; return c }
+        return silenceFor(now)
+    }
+
+    private var heardUntil = 0L                 // wall time up to which sound (real or silence) was given
+
+    internal fun silenceFor(now: Long): ShortArray {
+        val missing = (now - heardUntil).coerceIn(0, 100)
+        if (missing < 20) return NOTHING
+        heardUntil = maxOf(heardUntil, now - missing) + missing
+        return ShortArray((missing * Pcm.RATE / 1000).toInt())
     }
 
     override fun close() { on = false }

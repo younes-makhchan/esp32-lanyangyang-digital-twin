@@ -1,4 +1,5 @@
 #include "phone_link.h"
+#include "launcher.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -19,12 +20,11 @@
 #define LINK_PASS HOTSPOT_PASSWORD
 #endif
 
-#define PHONE_PORT 8080
+#define PHONE_PORT 17380
 #define PING_MS    5000
 
 static volatile bool s_connected = false;
 static volatile bool s_tap_pending = false;
-static volatile bool s_tap_woke = false;
 #define STATUS_MS  500                  /* how often the sheep's state is looked at */
 
 static IPAddress phone_ip(void)
@@ -42,7 +42,7 @@ static int state_from(const char *s)
 {
     static const struct { const char *name; int state; } map[] = {
         { "idle", SHEEP_IDLE }, { "listen", SHEEP_LISTEN }, { "think", SHEEP_THINK },
-        { "talk", SHEEP_TALK }, { "sleep", SHEEP_SLEEP },   { "happy", SHEEP_HAPPY },
+        { "talk", SHEEP_TALK },
     };
     for (auto &m : map) if (strcmp(s, m.name) == 0) return m.state;
     return -1;
@@ -67,7 +67,7 @@ static void set_connected(bool on)
         sheep_set_link(on);
         /* phone gone mid-sentence: don't stay frozen listening or talking */
         int st = sheep_get_state();
-        if (!on && st != SHEEP_IDLE && st != SHEEP_SLEEP) sheep_set_state(SHEEP_IDLE);
+        if (!on && st != SHEEP_IDLE) sheep_set_state(SHEEP_IDLE);
         rootmaker_display_unlock();
     }
 }
@@ -81,12 +81,19 @@ static void handle_line(const char *line, size_t len)
     }
     if (!rootmaker_display_lock(200)) return;
     /* mood first: a state in the same line (LISTEN) may reset it */
+    /* the app's "Start Lan Yangyang": the board leaves its home page and shows the sheep */
+    if (doc["show"].is<int>() && !launcher_on_sheep()) {
+        Serial.println("[link] the app starts the sheep");
+        launcher_start();
+    }
     const char *mood = doc["mood"];
     if (mood) { int m = mood_from(mood); if (m >= 0) sheep_set_mood(m); }
     const char *st = doc["s"];
     if (st) { int s = state_from(st); if (s >= 0) sheep_set_state(s); }
     /* new in v1: how he feels, scenes, reactions, the voice's mouth */
-    const char *emo = doc["emo"];
+    const char *feel = doc["feel"];                    /* the agent's one list: calm, happy, laughing... */
+    if (feel && !sheep_feel(feel)) Serial.printf("[link] unknown feeling %s\n", feel);
+    const char *emo = doc["emo"];                      /* emotion + level: tests and the demo only */
     if (emo) sheep_emotion(emo, doc["i"] | 0.7f);
     const char *act = doc["act"];
     if (act && !sheep_action(act)) Serial.printf("[link] unknown action %s\n", act);
@@ -96,10 +103,17 @@ static void handle_line(const char *line, size_t len)
     const char *react = doc["react"];
     if (react && !sheep_react(react)) Serial.printf("[link] unknown reaction %s\n", react);
     if (doc["nod"].is<int>()) sheep_nod();
+    if (doc["cake"].is<int>()) sheep_cake();           /* the app's 🍰 button: as the board's button */
+    /* listening: the child's voice level, what he is talking about, and the end of his turn */
+    if (doc["ear"].is<float>()) sheep_hear(doc["ear"].as<float>());
+    const char *cue = doc["cue"];
+    if (cue && !sheep_cue(cue)) Serial.printf("[link] unknown cue %s\n", cue);
+    if (doc["heard"].is<int>()) sheep_heard();
     /* the sheep's own microphone and speaker (src/voice.cpp) */
     if (doc["mic"].is<int>()) voice_mic(doc["mic"].as<int>() != 0);
     if (doc["hush"].is<int>()) voice_hush((uint16_t)doc["hush"].as<int>());
     if (doc["vol"].is<int>()) voice_volume(doc["vol"].as<int>());
+    if (doc["vlvl"].is<int>()) voice_level(doc["vlvl"].as<int>());   /* the app's volume setting 1..6 */
     if (doc["word"].is<int>()) sheep_word(doc["loud"] | -1.0f);
     const char *vis = doc["v"];
     if (vis) sheep_viseme(vis[0], doc["sz"] | 0.8f);
@@ -117,19 +131,27 @@ static void send_status(WiFiClient &c, uint32_t *last_ping, char *last_st, size_
     int nev = 0;
     if (!rootmaker_display_lock(100)) return;
     st = sheep_status(d);
+    char deeds[96];
+    sheep_alone_deeds(deeds, sizeof(deeds));
+    const int on = launcher_on_sheep() ? 1 : 0;          /* is the sheep on screen yet (the app's Start button) */
     while (nev < 4 && (evs[nev] = sheep_poll_event()) != NULL) nev++;
     rootmaker_display_unlock();
+    static int last_on = -1;
 
-    char buf[160];
+    char buf[256];
     for (int i = 0; i < nev; i++) {
         snprintf(buf, sizeof(buf), "{\"ev\":\"%s\"}\n", evs[i]);
         c.print(buf);
         Serial.printf("[link] event %s\n", evs[i]);
     }
-    if (strcmp(st, last_st) == 0 && millis() - *last_ping < PING_MS) return;
+    static char last_deeds[96];
+    if (strcmp(st, last_st) == 0 && on == last_on && strcmp(deeds, last_deeds) == 0 && millis() - *last_ping < PING_MS) return;
+    snprintf(last_deeds, sizeof(last_deeds), "%s", deeds);
     *last_ping = millis();
+    last_on = on;
     snprintf(last_st, st_len, "%s", st);
-    snprintf(buf, sizeof(buf), "{\"ping\":1,\"st\":\"%s\",\"d\":[%.2f,%.2f,%.2f,%.2f,%.2f]}\n", st, d[0], d[1], d[2], d[3], d[4]);
+    snprintf(buf, sizeof(buf), "{\"ping\":1,\"st\":\"%s\",\"on\":%d,\"d\":[%.2f,%.2f,%.2f,%.2f,%.2f],\"did\":\"%s\"}\n",
+             st, on, d[0], d[1], d[2], d[3], d[4], deeds);   /* did: what he did alone lately */
     c.print(buf);
 }
 
@@ -175,7 +197,7 @@ static void link_task(void *arg)
             }
             if (s_tap_pending) {
                 s_tap_pending = false;
-                c.print(s_tap_woke ? "{\"tap\":1,\"woke\":1}\n" : "{\"tap\":1}\n");
+                c.print("{\"tap\":1}\n");
             }
             if (millis() - last_status >= STATUS_MS) {
                 last_status = millis();
@@ -209,10 +231,9 @@ bool phone_link_connected(void)
     return s_connected;
 }
 
-bool phone_link_send_tap(bool woke)
+bool phone_link_send_tap(void)
 {
     if (!s_connected) return false;
-    s_tap_woke = woke;
     s_tap_pending = true;
     return true;
 }

@@ -27,15 +27,13 @@ static lv_draw_buf_t s_dbuf;
 static uint16_t      s_bg;
 static r3d_box_t     s_prev = { 0, 0, -1, -1 };
 
-static uint32_t s_t0 = 0, s_last_ms = 0, s_touch_ms = 0;
+static uint32_t s_t0 = 0, s_last_ms = 0;
 static uint32_t s_fps_t0 = 0, s_frames = 0, s_render_us = 0;
-static float    s_user_yaw = 0, s_vyaw = 0;
-static bool     s_dragging = false;
 static sheep_tap_cb_t s_tap_cb = NULL;
 
 /* ------------------------------------------------------------------ names */
 
-static const ch_state_t TO_CH[SHEEP_STATE_COUNT] = { ST_IDLE, ST_LISTEN, ST_TALK, ST_HAPPY, ST_SLEEP, ST_THINK };
+static const ch_state_t TO_CH[SHEEP_STATE_COUNT] = { ST_IDLE, ST_LISTEN, ST_TALK, ST_THINK };
 
 static int from_ch(ch_state_t s)
 {
@@ -90,7 +88,6 @@ static const demo_t DEMO[] = {
     { SHEEP_IDLE,   "happy",   0.8f, "laugh" },
     { SHEEP_IDLE,   "scared",  0.8f, "shiver" },
     { SHEEP_IDLE,   "calm",    0,    "jump" },
-    { SHEEP_SLEEP,  "calm",    0,    NULL },
     { SHEEP_IDLE,   "calm",    0,    NULL,   "sleepy" },
     { SHEEP_IDLE,   "calm",    0,    NULL,   "hungry" },
     { SHEEP_IDLE,   "calm",    0,    NULL,   "bored" },
@@ -223,20 +220,13 @@ static void frame_cb(lv_timer_t *tm)
     if (dt > 0.1f) dt = 0.1f;
     float t = (now - s_t0) / 1000.0f;
 
-    /* turning: a flick keeps going and slows down; untouched for 2 s he swings back to face you */
-    if (!s_dragging) {
-        s_user_yaw += s_vyaw * dt;
-        s_vyaw *= expf(-2.5f * dt);
-        if (lv_tick_elaps(s_touch_ms) > 2000) s_user_yaw -= remainderf(s_user_yaw, TWO_PI) * (1.0f - expf(-0.8f * dt));
-    }
-
     uint32_t t0 = micros();
     ch_tick(dt);
     const ch_pose_t *p = ch_pose();
     sheep_model_apply(p);
 
     r3d_camera_t cam;
-    sheep_model_camera(s_user_yaw, t, &cam);
+    sheep_model_camera(0, t, &cam);
     r3d_box_t box;
     r3d_transform(&cam, &box);
 
@@ -282,29 +272,19 @@ static void touch_cb(lv_event_t *e)
     static uint32_t down_ms = 0;
     static int moved = 0;
     if (code == LV_EVENT_PRESSED) {
-        s_dragging = true;
-        s_vyaw = 0;
         down_ms = now;
         moved = 0;
     } else if (code == LV_EVENT_PRESSING) {
         lv_point_t v;
         lv_indev_get_vect(lv_indev_active(), &v);
-        moved += abs(v.x) + abs(v.y);
-        const float k = 0.014f;                             /* rad per pixel */
-        s_user_yaw += v.x * k;
-        float dt = (now - s_touch_ms) / 1000.0f;
-        if (dt > 0.005f) s_vyaw = 0.6f * s_vyaw + 0.4f * (v.x * k / dt);
+        moved += abs(v.x) + abs(v.y);                       /* a swipe is not a tap (no turning: he always faces you) */
     } else {
-        s_dragging = false;
-        if (lv_tick_elaps(s_touch_ms) > 80) s_vyaw = 0;    /* finger stopped before lifting */
         if (code == LV_EVENT_RELEASED && moved < 10 && now - down_ms < 400) {
             /* a tap: he feels it; then to the phone ("listen to me"), or with no phone the next test scene */
-            bool woke = ch_state() == ST_SLEEP;
             ch_tap();
-            if (!(s_tap_cb && s_tap_cb(woke))) demo_next();
+            if (!(s_tap_cb && s_tap_cb())) demo_next();
         }
     }
-    s_touch_ms = now;
 }
 
 /* ----------------------------------------------------------------- public */
@@ -338,7 +318,7 @@ lv_obj_t *sheep_init(void)
         lv_canvas_set_draw_buf(s_canvas, &s_dbuf);
     }
     lv_obj_set_pos(s_canvas, 0, 0);
-    lv_obj_remove_flag(s_canvas, LV_OBJ_FLAG_CLICKABLE);     /* the screen takes the drag */
+    lv_obj_remove_flag(s_canvas, LV_OBJ_FLAG_CLICKABLE);     /* the screen takes the tap */
 
     lv_obj_add_event_cb(s_scr, touch_cb, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(s_scr, touch_cb, LV_EVENT_PRESSING, NULL);
@@ -369,9 +349,6 @@ void sheep_start(void)
     s_t0 = s_last_ms = s_fps_t0 = lv_tick_get();
     s_frames = 0;
     s_render_us = 0;
-    s_dragging = false;
-    s_user_yaw = 0;
-    s_vyaw = 0;
     if (s_timer && s_px) lv_timer_resume(s_timer);
 }
 
@@ -410,6 +387,8 @@ bool sheep_emotion(const char *name, float intensity)
     return true;
 }
 
+bool sheep_feel(const char *name) { return name && ch_feel(name); }
+
 bool sheep_action(const char *name)
 {
     int a = name ? find_action(name) : -1;
@@ -427,6 +406,18 @@ bool sheep_request(const char *name)
 }
 
 void sheep_set_clock(float hour) { ch_set_clock(hour); }
+
+void sheep_cake(void) { ch_cake(); }
+
+void sheep_alone_deeds(char *buf, size_t len)
+{
+    const char *d[6];
+    int n = ch_alone_deeds(d, 6);
+    size_t k = 0;
+    buf[0] = 0;
+    for (int i = 0; i < n && k + 1 < len; i++)
+        k += snprintf(buf + k, len - k, "%s%s", i ? "," : "", d[i]);
+}
 
 const char *sheep_status(float drives[5])
 {
@@ -449,6 +440,15 @@ bool sheep_react(const char *name)
 }
 
 void sheep_nod(void) { ch_nod(); }
+void sheep_hear(float level) { ch_hear(level); }
+void sheep_heard(void) { ch_heard(); }
+
+bool sheep_cue(const char *name)
+{
+    for (int c = 0; name && c < CUE_COUNT; c++)
+        if (!strcmp(name, ch_cue_name((ch_cue_t)c))) { ch_cue((ch_cue_t)c); return true; }
+    return false;
+}
 void sheep_word(float loud) { ch_word(loud); }
 void sheep_loud(float level) { ch_loud(level); }
 

@@ -13,6 +13,3 @@ int brightness_load(void);
 
 /** @brief Set the backlight now. @p save also remembers it. */
 void brightness_set(int pct, bool save);
-
-/** @brief Backlight fully off (screen "blacked out"), without touching the saved level. */
-void brightness_off(void);

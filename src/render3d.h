@@ -46,6 +46,15 @@ void r3d_bone_translate(int bone, float tx, float ty, float tz);
 /** @brief Bones so far (at most 64). */
 int r3d_bone_count(void);
 
+/** @brief Recompute the bones' transforms from their poses (r3d_transform does it too): cheap, for
+ *  solvers that try poses and read points with r3d_bone_apply. */
+void r3d_bones_update(void);
+/** @brief The same for bones @p first .. @p last only (their parents must be up to date). */
+void r3d_bones_update_range(int first, int last);
+
+/** @brief Where model point @p p (rest pose) is now, moved by @p bone (as of the last r3d_transform). */
+void r3d_bone_apply(int bone, const float p[3], float out[3]);
+
 /** @brief A material from a colour. @p lit = false: one flat colour (shadows). Returns its index. */
 int r3d_material(uint32_t rgb, bool lit);
 
@@ -71,6 +80,30 @@ void r3d_ellipsoid(int bone, int mat, const float c[3], const float r[3], const 
 bool r3d_mesh(const float (*pos)[3], const int8_t (*nrm)[3], const uint16_t (*uv)[2], const uint8_t (*skin)[3],
               int nv, const uint16_t (*tri)[3], int nt, int bone_base,
               const uint16_t *tex, int tex_log2, bool outline);
+
+/** @brief Cartoon ink lines in @p rgb along his silhouette and where one part is in front of another
+ *  (a pass over the depth buffer after drawing). @p on false: none. */
+void r3d_ink(uint32_t rgb, bool on);
+
+/** @brief Light for textured models: soft light with cool blue-grey shadows (true, the default), or the
+ *  old plain soft light (false). */
+void r3d_toon(bool on);
+
+/**
+ * @brief Add a mesh of flat-coloured triangles on one bone (e.g. the cake from scripts/cake_to_model.py).
+ * @param col  per triangle: an index into @p mats (r3d_material ids)
+ * @return the index of its first triangle (for r3d_tri_hide / r3d_tri_inside), -1 if it does not fit
+ */
+int r3d_flat_mesh(int bone, const float (*pos)[3], const int8_t (*nrm)[3], int nv,
+                  const uint16_t (*tri)[3], int nt, const uint8_t *col, const int *mats, bool outline);
+
+/** @brief Hide / show triangle @p t (bites out of the cake). */
+void r3d_tri_hide(int t, bool hidden);
+
+/** @brief Draw triangle @p t's back face too, in material @p mat: the inside of a shell seen through a
+ *  hole in it (else the screen shows through). For a few triangles only: each costs a second raster.
+ *  @p mat -1: not any more. */
+void r3d_tri_inside(int t, int mat);
 
 /** @brief Transform and light everything; returns the screen box that will be drawn (with a margin). */
 void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box);

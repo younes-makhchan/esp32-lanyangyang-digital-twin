@@ -16,7 +16,7 @@ extern "C" {
 #endif
 
 /** What he is doing. */
-typedef enum { ST_IDLE, ST_LISTEN, ST_THINK, ST_TALK, ST_SLEEP, ST_HAPPY, ST_COUNT } ch_state_t;
+typedef enum { ST_IDLE, ST_LISTEN, ST_THINK, ST_TALK, ST_COUNT } ch_state_t;   /* sleep and happy removed 2026-12-13 */
 
 /** How he feels (kind) - the intensity is a separate 0..1. */
 typedef enum {
@@ -57,6 +57,14 @@ typedef enum {
     ACT_JUMP,           /* surprise/joy jump */
     ACT_CRY,
     ACT_CHEER,          /* arms up, hop */
+    ACT_FIST,           /* talking: a determined fist pump ("I can do it!") */
+    ACT_PLEAD,          /* talking: hands together at the chest (please, sorry) */
+    ACT_CHIN,           /* listening / thinking: hand to the chin */
+    ACT_CAKE,           /* a cake falls from the sky: he catches it, gets excited, eats it */
+    /* listening: soft reactions to what the child is saying (ch_cue), and a hand behind the ear */
+    ACT_CUE_HAPPY, ACT_CUE_FUNNY, ACT_CUE_SAD, ACT_CUE_SCARY, ACT_CUE_FOOD, ACT_CUE_WOW, ACT_CUE_QUESTION,
+    ACT_CUP_EAR,
+    ACT_SURPRISE_SMALL, /* "真的吗?!" in a conversation: shoulders and ears up, brows up, a small lean back */
     ACT_COUNT
 } ch_action_t;
 
@@ -78,14 +86,39 @@ void       ch_react(ch_react_t r);
 void       ch_viseme(ch_viseme_t v, float size);   /* the voice starts a sound; size 0..1 */
 void       ch_word(float loud);             /* the voice starts a word; loud 0..1, or -1 = unknown */
 void       ch_loud(float level);            /* the voice's loudness right now, 0..1 */
-void       ch_nod(void);                    /* the child's words are arriving */
+void       ch_nod(void);                    /* a small "mm-hmm" nod */
 void       ch_tap(void);                    /* the body was touched */
+
+/* ---- listening: how he follows the child (only in ST_LISTEN; all soft, the agent's state wins) ---- */
+/** The child's voice level right now, 0..1 (about 10 times a second while listening). He leans in and
+ *  perks his ears with it, nods at the child's pauses, and with a soft voice cups his hand to his ear. */
+void       ch_hear(float level);
+/** What the child is talking about, from the words as they come: a soft whole-body reaction (~1.5 s)
+ *  and the face for ~3 s. Does not change his emotion. */
+typedef enum { CUE_HAPPY, CUE_FUNNY, CUE_SAD, CUE_SCARY, CUE_FOOD, CUE_WOW, CUE_QUESTION, CUE_COUNT } ch_cue_t;
+void        ch_cue(ch_cue_t c);
+const char *ch_cue_name(ch_cue_t c);         /* "happy" "funny" "sad" "scary" "food" "wow" "question" */
+/** The child finished speaking: a clear "got it" nod with the brows up. */
+void       ch_heard(void);
+
+/** How he is, as the agent says it: one name from a single list (calm, happy, laughing, excited,
+ *  curious, confused, surprised, crying, scared, furious, sleepy, hungry). The name holds its strength
+ *  (happy / laughing): it sets the emotion and
+ *  its level, and the body moment that goes with it. A few old emotion names are accepted too.
+ *  Returns false for an unknown name. */
+bool        ch_feel(const char *name);
+/** The i-th name of that list, NULL past the end. */
+const char *ch_feel_name(int i);
 
 /** Names for the scene-test screen and logs. */
 const char *ch_state_name(ch_state_t s);
 const char *ch_emotion_name(ch_emotion_t e);
 const char *ch_action_name(ch_action_t a);
-/** What is playing: "idle/calm yawn" etc. */
+/** The face he shows now (character/expr.h ch_expr_id_t) and its name. */
+int         ch_expression(void);
+const char *ch_expression_name(void);
+
+/** What is playing: "idle/calm [calm] yawn" etc. */
 void ch_describe(char *buf, int n);
 
 /** How often the idle scenes play (seconds between them); the default is 9..22. */
@@ -115,19 +148,27 @@ void ch_set_clock(float hour);
  *  Eating counts as being fed. */
 void ch_request(ch_action_t a);
 
+/** The child drops a cake from the sky (the board's button): he catches it and eats it. After a few
+ *  cakes in a short time he is full (still eats it, then rubs his belly and gets sleepy). */
+void ch_cake(void);
+
 /** Things he did by himself that the phone may want to say something about. */
 typedef enum {
     EV_NONE,
-    EV_ASLEEP,          /* fell asleep */
-    EV_WOKE,            /* woke up by himself, rested */
-    EV_WOKE_GRUMPY,     /* was woken up while still sleepy */
-    EV_WOKE_HUNGRY,     /* hunger woke him up */
     EV_BORED,           /* alone too long: calls the child */
     EV_HUNGRY,          /* complains about his empty belly */
     EV_HELLO,           /* the child is back after a long time */
     EV_FOOD,            /* a food word snapped him awake */
+    EV_CAKE,            /* the child gave him a cake (the button) */
+    EV_CAKE_FULL,       /* ... but he has had a lot already: eats it anyway, belly full, sleepy */
     EV_COUNT
 } ch_event_t;
+
+/** What he did by himself in the last 3 minutes, newest first, no repeats: a move name ("yawn",
+ *  "belly-rub", "hum"...) or "snack" (ate a little snack he found), "call-hungry" (rubbed his belly and
+ *  called out he is hungry), "call-bored" (waved to call the child). Cleared when he starts listening:
+ *  the agent is told when the conversation starts. Returns the count. */
+int ch_alone_deeds(const char **out, int max);
 
 /** Next queued event, EV_NONE when there is none. */
 ch_event_t  ch_poll_event(void);

@@ -35,9 +35,10 @@ class Agent(
         fun onUserText(text: String, final: Boolean)
         /** The agent's reply text (one per turn). */
         fun onAgentText(text: String)
-        fun onAudio(pcm: ShortArray)
-        /** The agent stopped its own reply (it heard the child). */
-        fun onInterrupted()
+        /** A piece of the agent's voice; [id] = the reply it belongs to (grows with every reply). */
+        fun onAudio(pcm: ShortArray, id: Int)
+        /** The agent stopped its own reply [id] (it heard the child): its audio still in flight is dropped. */
+        fun onInterrupted(id: Int)
         /** Voice activity 0..1 (the child is talking). */
         fun onVad(score: Float)
         /** A client tool; returns the result text for the agent. */
@@ -77,6 +78,12 @@ class Agent(
     fun context(text: String) {
         if (text.isBlank()) return
         ws?.send(JSONObject().put("type", "contextual_update").put("text", text).toString())
+    }
+
+    /** Something happened that he should answer now, as if the child had said it (e.g. a cake fell into his hands). */
+    fun say(text: String) {
+        if (text.isBlank()) return
+        ws?.send(JSONObject().put("type", "user_message").put("text", text).toString())
     }
 
     fun end() {
@@ -130,10 +137,10 @@ class Agent(
                 "audio" -> {
                     val ev = j.optJSONObject("audio_event")
                     ev?.optString("audio_base_64")?.let {
-                        if (it.isNotEmpty()) listener.onAudio(Pcm.fromBytes(Base64.decode(it, Base64.DEFAULT)))
+                        if (it.isNotEmpty()) listener.onAudio(Pcm.fromBytes(Base64.decode(it, Base64.DEFAULT)), ev.optInt("event_id", 0))
                     }
                 }
-                "interruption" -> listener.onInterrupted()
+                "interruption" -> listener.onInterrupted(j.optJSONObject("interruption_event")?.optInt("event_id", -1) ?: -1)
                 "vad_score" -> j.optJSONObject("vad_score_event")?.let { listener.onVad(it.optDouble("vad_score", 0.0).toFloat()) }
                 "ping" -> {
                     val p = j.optJSONObject("ping_event")

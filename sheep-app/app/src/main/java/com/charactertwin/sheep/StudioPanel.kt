@@ -18,14 +18,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * The studio: plays one state, emotion, action or reaction on the sheep at a time, so each can be
+ * The studio: plays one state (the agent's list), conversation phase or body move on the sheep at a time, so each can be
  * reviewed and improved. Each one gets a note (what to fix), kept on the phone and printed with
  * `adb logcat -s SheepStudio`. Names are the firmware's (src/sheep.cpp, src/character/clips.c).
  */
 class StudioPanel(private val a: Activity, private val link: SheepLink, private val busy: () -> Boolean) {
 
     private val prefs = a.getSharedPreferences("studio_notes", Context.MODE_PRIVATE)
-    private var intensity = 0.65f
     private var selected: String? = null
     private var selectedButton: Button? = null
     private val buttons = HashMap<String, Button>()
@@ -39,12 +38,14 @@ class StudioPanel(private val a: Activity, private val link: SheepLink, private 
         if (busy()) { title.text = "End the chat first"; return }
         val (kind, name) = key.split(":", limit = 2)
         when (kind) {
-            "state" -> link.state(name)
-            "emotion" -> link.emotion(name, intensity)
+            "state" -> link.feel(name)
+            "phase" -> link.state(name)
             "action" -> link.act(name)
             "react" -> link.react(name)
+            "cue" -> { link.state("listen"); link.cue(name) }      // cues only play while listening
+            "listen" -> { link.state("listen"); if (name == "got-it") link.heard() else link.act(name) }
         }
-        Log.i(TAG, "play $key" + if (kind == "emotion") " i=$intensity" else "")
+        Log.i(TAG, "play $key")
         select(key)
     }
 
@@ -106,35 +107,17 @@ class StudioPanel(private val a: Activity, private val link: SheepLink, private 
 
         val tools = row()
         tools.addView(small("↺ Reset (calm, idle)") {
-            if (!busy()) { link.emotion("calm", 0.4f); link.state("idle"); title.text = "Reset" }
+            if (!busy()) { link.feel("calm"); link.state("idle"); title.text = "Reset" }
         }, weight())
         tools.addView(small("📋 Copy all notes") { exportNotes() }, weight())
         col.addView(tools, lp().apply { topMargin = dp(6) })
 
-        section(col, "States", STATES.map { "state:$it" })
-        header(col, "Emotions")
-        val lvl = row()
-        val lvlButtons = ArrayList<Button>()
-        for ((name, v) in listOf("1 a little" to 0.35f, "2 quite" to 0.65f, "3 very" to 0.95f)) {
-            val b = small(name) {}
-            b.setOnClickListener {
-                intensity = v
-                lvlButtons.forEach { it.background = chip("#FDE68A", false) }
-                b.background = chip("#FDE68A", true)
-                selected?.takeIf { it.startsWith("emotion:") }?.let { play(it) }
-            }
-            if (v == intensity) b.background = chip("#FDE68A", true)
-            lvlButtons.add(b)
-            lvl.addView(b, weight())
-        }
-        col.addView(lvl, lp())
-        grid(col, AgentChat.EMOTIONS.map { "emotion:$it" })
-        col.addView(TextView(a).apply {
-            text = LEVELS
-            textSize = 12f
-            setTextColor(Color.parseColor("#7A6A50"))
-        }, lp())
-        section(col, "Gestures (the agent picks)", AgentChat.GESTURES.map { "action:$it" })
+        section(col, "States (the agent picks)", AgentChat.STATES.map { "state:$it" })
+        section(col, "Phases (automatic: the conversation)", PHASES.map { "phase:$it" })
+        section(col, "Listening (he reacts to what the child says)",
+            Mind.LISTEN_CUES.map { "cue:${it.first}" } + listOf("listen:cup-ear", "listen:got-it"))
+        // gestures are off for the agent (2026-12-13): no "Gestures (the agent picks)" section
+        // section(col, "Gestures (the agent picks)", AgentChat.GESTURES.map { "action:$it" })
         section(col, "Body (automatic: drives, idle, emotion levels)", AgentChat.BODY.map { "action:$it" })
 
         return ScrollView(a).apply { addView(col) }
@@ -174,7 +157,7 @@ class StudioPanel(private val a: Activity, private val link: SheepLink, private 
     private fun label(key: String) = key.substringAfter(':') + if (prefs.contains(key)) " •" else ""
 
     private fun colorFor(key: String) = when (key.substringBefore(':')) {
-        "state" -> "#E0F2FE"; "emotion" -> "#FDE68A"; "action" -> "#DCFCE7"; else -> "#FCE7F3"
+        "phase" -> "#E0F2FE"; "state" -> "#FDE68A"; "action" -> "#DCFCE7"; else -> "#FCE7F3"
     }
 
     private fun chip(color: String, on: Boolean) = GradientDrawable().apply {
@@ -199,9 +182,7 @@ class StudioPanel(private val a: Activity, private val link: SheepLink, private 
 
     companion object {
         private const val TAG = "SheepStudio"
-        /** src/phone_link.cpp state_from(). */
-        private const val LEVELS = "happy 3 laughs · sad 1 sighs, 3 cries · scared 2-3 shivers · " +
-            "shy 2-3 blushes · angry 3 stomps · sleepy 2-3 yawns"
-        val STATES = listOf("idle", "listen", "think", "talk", "sleep")
+        /** src/phone_link.cpp state_from(): what the conversation is doing (the app sets these). */
+        val PHASES = listOf("idle", "listen", "think", "talk")
     }
 }

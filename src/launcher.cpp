@@ -12,18 +12,13 @@ extern const lv_font_t font_chinese_16;
 extern const lv_font_t font_chinese_20;
 
 
-/* Home screen untouched this long -> backlight off (a touch or the button wakes it). */
-#define SLEEP_AFTER_MS 13000
-
-typedef enum { VIEW_HOME, VIEW_BRIGHTNESS, VIEW_SHEEP, VIEW_SLEEP } view_t;
+typedef enum { VIEW_HOME, VIEW_BRIGHTNESS, VIEW_SHEEP } view_t;
 
 static lv_obj_t *s_home_scr   = NULL;
 static lv_obj_t *s_bri_scr    = NULL;
 static lv_obj_t *s_bri_slider = NULL;
 static lv_obj_t *s_bri_label  = NULL;
 static lv_obj_t *s_sheep_scr  = NULL;
-static lv_obj_t *s_sleep_scr  = NULL;   /* plain black; catches the waking touch so it never taps an icon */
-static uint32_t  s_home_since = 0;      /* when the home screen came up (for the idle test) */
 static volatile bool s_start_req = false;   /* 开始 pressed: main.cpp starts the WiFi link and the voice */
 static view_t    s_view       = VIEW_HOME;
 
@@ -43,37 +38,12 @@ static void style_screen(lv_obj_t *scr)
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 }
 
-static void backlight_restore_cb(lv_timer_t *t)
-{
-    (void)t;
-    brightness_set(brightness_load(), false);       /* the level the user chose */
-}
-
 static void show_home(void)
 {
     if (s_view == VIEW_SHEEP) sheep_stop();
-    if (s_view == VIEW_SLEEP) {
-        /* Light up only after the home screen has been drawn, so the black screen never flashes. */
-        lv_timer_t *t = lv_timer_create(backlight_restore_cb, 80, NULL);
-        lv_timer_set_repeat_count(t, 1);
-    }
     s_view = VIEW_HOME;
-    s_home_since = lv_tick_get();
     battery_update();                               /* fresh number whenever the home screen comes up */
     lv_screen_load(s_home_scr);
-}
-
-static void go_sleep(void)
-{
-    s_view = VIEW_SLEEP;
-    lv_screen_load(s_sleep_scr);
-    brightness_off();
-}
-
-static void sleep_touch_cb(lv_event_t *e)
-{
-    (void)e;
-    if (s_view == VIEW_SLEEP) show_home();
 }
 
 static void start_cb(lv_event_t *e)
@@ -161,15 +131,6 @@ static void build_home(void)
     lv_obj_align(bri, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_add_event_cb(bri, brightness_cb, LV_EVENT_CLICKED, NULL);
     draw_sun_icon(bri);
-}
-
-static void build_sleep(void)
-{
-    s_sleep_scr = lv_obj_create(NULL);
-    lv_obj_set_style_bg_color(s_sleep_scr, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(s_sleep_scr, LV_OPA_COVER, 0);
-    lv_obj_remove_flag(s_sleep_scr, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_event_cb(s_sleep_scr, sleep_touch_cb, LV_EVENT_PRESSED, NULL);
 }
 
 /* -------------------------------------------------------------- battery */
@@ -426,18 +387,6 @@ static void show_sheep(void)
     lv_screen_load(s_sheep_scr);
 }
 
-/* ---------------------------------------------------------------- idle */
-
-static void tick_cb(lv_timer_t *t)
-{
-    (void)t;
-    /* Home screen untouched (and up) long enough -> screen off. */
-    if (s_view == VIEW_HOME && lv_display_get_inactive_time(NULL) >= SLEEP_AFTER_MS &&
-        lv_tick_elaps(s_home_since) >= SLEEP_AFTER_MS) {
-        go_sleep();
-    }
-}
-
 void launcher_init(void)
 {
     build_home();
@@ -445,9 +394,7 @@ void launcher_init(void)
     battery_warm_up();
     lv_timer_create(battery_timer_cb, 10000, NULL);
     build_brightness();
-    build_sleep();
     s_sheep_scr = sheep_init();                     /* only the sheep on screen: no back button */
-    lv_timer_create(tick_cb, 200, NULL);
     show_home();                                    /* the home page; 开始 starts everything */
 }
 
@@ -470,12 +417,7 @@ bool launcher_on_home(void)
     return s_view == VIEW_HOME;
 }
 
-void launcher_wake(void)
+bool launcher_on_sheep(void)
 {
-    if (s_view == VIEW_SLEEP) show_home();
-}
-
-bool launcher_sleeping(void)
-{
-    return s_view == VIEW_SLEEP;
+    return s_view == VIEW_SHEEP;
 }

@@ -5,12 +5,13 @@ import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 
 /**
  * The sheep's own microphone and speaker (the Yoke Voice module on the RootMaker, src/voice.h):
- * TCP port 8081, next to the JSON link on 8080. Frames: [type 1 byte][length 2 bytes LE][payload].
+ * TCP port 17381, next to the JSON link on 17380. Frames: [type 1 byte][length 2 bytes LE][payload].
  *   sheep -> phone: 'H' [ready]  'O' opus  'E' recording ended  'W' wake word
  *                   'T' [epoch]  'M' [mark id]  'D' [epoch]   (u16 LE)
  *   phone -> sheep: 'B' [epoch]  'P' pcm 16 kHz s16le mono  'M' [mark id]  'F'
@@ -73,7 +74,7 @@ class SheepAudio(private val port: Int, private val listener: Listener) {
     private fun acceptLoop() {
         while (running) {
             try {
-                val ss = ServerSocket(port).also { it.reuseAddress = true; server = it }
+                val ss = ServerSocket().also { it.reuseAddress = true; it.bind(InetSocketAddress(port)); server = it }
                 Log.i(TAG, "listening on port $port")
                 while (running) {
                     val s = ss.accept()

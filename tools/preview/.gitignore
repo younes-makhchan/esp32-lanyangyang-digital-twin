@@ -1,3 +1,5 @@
 preview
 *.o
 out/
+libsheep.so
+lib.o/

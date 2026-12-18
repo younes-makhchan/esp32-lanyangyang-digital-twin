@@ -5,16 +5,21 @@
 #define SHEEP_MDL_VERTS 6350
 #define SHEEP_MDL_TRIS 7874
 #define SHEEP_MDL_BONES 32
-#define SHEEP_MDL_TEX 256
+#define SHEEP_MDL_TEX 512
 #define SHEEP_MDL_RIG 1   /* arms freed from the wool, ears and jaw added */
 /* palms to fill the hands (Meshy curled them into rings): centre, radii, colour; 0 = L, 1 = R */
-#define SHEEP_MDL_PALM_X(i) ((i) == 0 ? 0.3347f : -0.3366f)
-#define SHEEP_MDL_PALM_RX(i) ((i) == 0 ? 0.0267f : 0.0274f)
-#define SHEEP_MDL_PALM_Y(i) ((i) == 0 ? 0.3334f : 0.3392f)
-#define SHEEP_MDL_PALM_RY(i) ((i) == 0 ? 0.0329f : 0.0336f)
-#define SHEEP_MDL_PALM_Z(i) ((i) == 0 ? 0.0803f : 0.0753f)
-#define SHEEP_MDL_PALM_RZ(i) ((i) == 0 ? 0.0518f : 0.0494f)
+#define SHEEP_MDL_PALM_X(i) ((i) == 0 ? 0.3325f : -0.3289f)
+#define SHEEP_MDL_PALM_RX(i) ((i) == 0 ? 0.0475f : 0.0555f)
+#define SHEEP_MDL_PALM_Y(i) ((i) == 0 ? 0.3877f : 0.4037f)
+#define SHEEP_MDL_PALM_RY(i) ((i) == 0 ? 0.0679f : 0.0793f)
+#define SHEEP_MDL_PALM_Z(i) ((i) == 0 ? 0.0716f : 0.0820f)
+#define SHEEP_MDL_PALM_RZ(i) ((i) == 0 ? 0.0679f : 0.0793f)
 #define SHEEP_MDL_PALM_RGB 0xFBBE9F
+#define SHEEP_MDL_CORE { 0.0004f, 0.4025f, 0.0866f, 0.2384f, 0.1152f, 0.2066f }  /* inside the body: x, y, z, rx, ry, rz */
+/* wool plugs inside the body behind the holes the arm cut left in the wool: x, y, z, rx, ry, rz; colour (unlit) */
+#define SHEEP_MDL_PLUGS 4
+#define SHEEP_MDL_PLUG_DATA { { 0.1775f, 0.5622f, 0.0843f, 0.1000f, 0.1509f, 0.1442f }, { 0.1892f, 0.3965f, 0.0869f, 0.1000f, 0.0701f, 0.1022f }, { -0.1766f, 0.5587f, 0.0752f, 0.1000f, 0.1338f, 0.1329f }, { -0.1887f, 0.3811f, 0.0966f, 0.1000f, 0.0675f, 0.1211f } }
+#define SHEEP_MDL_PLUG_RGB 0xFFFDFB
 #define SHEEP_MDL_MIN_Y -0.00014f
 #define SHEEP_MDL_MAX_Y 1.70118f
 
@@ -65,8 +70,8 @@ extern const uint16_t sheep_mdl_texture[];
 #define SHEEP_MDL_EYE_VARIANTS 7      /* open, half, closed, happy, dot, squeeze, ring */
 #define SHEEP_MDL_BROW_VARIANTS 5     /* normal, angry, worried, up, one */
 #define SHEEP_MDL_MOUTH_VARIANTS 12   /* closed, half, open, O, smile, grin, teeth, scream, wavy, frown, pout, flat */
-#define SHEEP_MDL_EYE_PATCHES 6
-#define SHEEP_MDL_BROW_PATCHES 22
+#define SHEEP_MDL_EYE_PATCHES 7
+#define SHEEP_MDL_BROW_PATCHES 7
 #define SHEEP_MDL_MOUTH_PATCHES 5
 #define SHEEP_MDL_NOSE_X 0.0000f
 #define SHEEP_MDL_NOSE_Y 0.9500f

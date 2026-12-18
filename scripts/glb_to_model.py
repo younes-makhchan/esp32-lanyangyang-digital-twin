@@ -67,7 +67,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('glb')
     ap.add_argument('--tris', type=int, default=8000, help='target triangle count')
-    ap.add_argument('--tex', type=int, default=256, help='texture size (square, power of two)')
+    ap.add_argument('--tex', type=int, default=512, help='texture size (square, power of two); 512: a sharp face (256 made the mouth blocky)')
     ap.add_argument('--out', default='src/model_data', help='output path without extension')
     ap.add_argument('--name', default='Model')
     ap.add_argument('--face', help='face features JSON (eyes, nose, mouth): paints blink / mouth variants')
@@ -228,15 +228,22 @@ def main():
     bone_parent = list(kparent)
     bone_pivot = [tuple(pivots[k]) for k in kept]
     rig_cfg = json.load(open(args.face)).get('rig') if args.face else None
-    hands = None
+    hands = plugs = core = None
     if rig_cfg is not None:
         keep = rig_repair(out_pos, out_nrm, out_uv, full_rw, b0, b1, w0, out_name, bone_parent, bone_pivot, rig_cfg, tris)
         tris = tris[keep]
+        thicken_arms(out_pos, b0, b1, out_name, bone_pivot, rig_cfg.get('arm_thick', 1.6))
         hands = hand_centres(out_pos, out_uv, full_rw, b0, out_name)
-    img = Image.fromarray(full_rw).resize((args.tex, args.tex), Image.BOX)
+        plugs = sleeve_plugs(out_pos, out_uv, full_rw, tris)
+        core = body_core(out_pos, tris, b0, out_name)
+    unify_seams(out_pos, tris, b0, b1, w0, bone_parent)
+    inset_uv(out_uv, tris, args.tex)
+    img = Image.fromarray(bake_texture(full_rw, out_uv, tris, args.tex))
     face = None
     if args.face:
-        face = face_variants(P, UV, F, full_rw, json.load(open(args.face)), args.tex, args.out)
+        face = face_variants(P, UV, F, full_rw, json.load(open(args.face)), args.tex, args.out, np.asarray(img),
+                             (out_pos, out_uv, tris))
+        img = Image.fromarray(face['base'])
     img.save(args.out + '_texture.png')
     px = np.asarray(img).astype(np.uint16)
     tex565 = ((px[..., 0] >> 3) << 11) | ((px[..., 1] >> 2) << 5) | (px[..., 2] >> 3)
@@ -258,6 +265,13 @@ def main():
                 h.write(f'#define {nm.upper()}_PALM_{a}(i) ((i) == 0 ? {hands[0][k]:.4f}f : {hands[1][k]:.4f}f)\n')
                 h.write(f'#define {nm.upper()}_PALM_R{a}(i) ((i) == 0 ? {hands[0][3 + k]:.4f}f : {hands[1][3 + k]:.4f}f)\n')
             h.write(f'#define {nm.upper()}_PALM_RGB 0x%02X%02X%02X\n' % hands[0][6])
+        if plugs and core is not None:
+            h.write(f'#define {nm.upper()}_CORE {{ ' + ', '.join(f'{v:.4f}f' for v in core) + ' }  /* inside the body: x, y, z, rx, ry, rz */\n')
+        if plugs:
+            h.write('/* wool plugs inside the body behind the holes the arm cut left in the wool: x, y, z, rx, ry, rz; colour (unlit) */\n')
+            h.write(f'#define {nm.upper()}_PLUGS {len(plugs)}\n#define {nm.upper()}_PLUG_DATA {{ ' +
+                    ', '.join('{ ' + ', '.join(f'{v:.4f}f' for v in pl[:6]) + ' }' for pl in plugs) + ' }\n')
+            h.write(f'#define {nm.upper()}_PLUG_RGB 0x%02X%02X%02X\n' % plugs[0][6])
         h.write(f'#define {nm.upper()}_MIN_Y {lo[1]:.5f}f\n#define {nm.upper()}_MAX_Y {hi[1]:.5f}f\n\n')
         for i in sorted(out_name):
             h.write(f'#define {nm.upper()}_B_{out_name[i]} {i}\n')
@@ -332,7 +346,92 @@ def to565(a):
     return ((a[..., 0] >> 3) << 11) | ((a[..., 1] >> 2) << 5) | (a[..., 2] >> 3)
 
 
-def face_variants(P, UV, F, full, face, N, out):
+def unify_seams(P, tris, b0, b1, w0, parent):
+    """Every copy of a point (a texture seam stores it once per texture piece) follows the same bones with
+    the same weights: those of the copy most triangles use. Copies that followed different bones drifted
+    apart when he moved: tiny cracks that blinked (the arm and jaw repairs decided per copy). Only for
+    real seams, copies on the same or neighbouring bones: where the hand touches the body's wool, two
+    different surfaces share a point and each keeps its own bones. In place."""
+    groups = {}
+    for i, p in enumerate(np.round(P, 5)):
+        groups.setdefault(tuple(p), []).append(i)
+    uses = np.bincount(np.asarray(tris).ravel(), minlength=len(P))
+    n = 0
+    for g in groups.values():
+        if len(g) < 2:
+            continue
+        ks = [(int(b0[i]), int(b1[i]), int(w0[i])) for i in g]
+        if len(set(ks)) == 1:
+            continue
+        bones = [{k[0], k[1]} for k in ks]
+        near = lambda x, y: x == y or parent[x] == y or parent[y] == x
+        if not all(any(near(x, y) for x in bones[0] for y in o) for o in bones[1:]):
+            continue
+        a, b, w = ks[max(range(len(g)), key=lambda j: uses[g[j]])]
+        for i in g:
+            b0[i], b1[i], w0[i] = a, b, w
+        n += 1
+    print(f'seams: {n} points whose copies followed different bones, now the same')
+
+
+def inset_uv(UV, tris, N, texels=0.8):
+    """Pull the uv of every point on the outline of a texture piece a little inside the piece (along the
+    inward direction of its outline edges). The pieces touch each other in the texture (skin next to wool):
+    a pixel at a triangle's edge read the neighbour's texel and showed a white or skin speck. In place."""
+    tris = np.asarray(tris)
+    cnt = {}
+    for t in tris:
+        for k in range(3):
+            e = tuple(sorted((int(t[k]), int(t[(k + 1) % 3]))))
+            cnt[e] = cnt.get(e, 0) + 1
+    push = np.zeros((len(UV), 2))
+    for t in tris:
+        for k in range(3):
+            i, j, o = int(t[k]), int(t[(k + 1) % 3]), int(t[(k + 2) % 3])
+            if cnt[tuple(sorted((i, j)))] != 1:
+                continue
+            e = UV[j] - UV[i]
+            nrm = np.array([-e[1], e[0]])
+            ln = np.hypot(*nrm)
+            if ln < 1e-9:
+                continue
+            nrm /= ln
+            if np.dot(nrm, UV[o] - UV[i]) < 0:
+                nrm = -nrm
+            push[i] += nrm; push[j] += nrm
+    ln = np.hypot(push[:, 0], push[:, 1])
+    m = ln > 1e-9
+    UV[m] += push[m] / ln[m, None] * (texels / N)
+    print(f'uv: {int(m.sum())} outline points moved {texels} texel inside their piece')
+
+
+def bake_texture(full, UV, tris, N):
+    """The board's N x N texture from the full one. The texture is in many small pieces: a plain shrink
+    mixed each piece's edge with its neighbours (wool next to skin), and the screen, sampling a little
+    differently every frame as he moves, showed those as blinking specks of the wrong colour. So: shrink
+    from the texels the triangles really use, then fill the empty space around every piece with its own
+    nearest colour (edge padding)."""
+    from PIL import ImageDraw
+    from scipy import ndimage
+    T = full.shape[0]
+    k = T // N
+    cov = Image.new('L', (T, T), 0)
+    d = ImageDraw.Draw(cov)
+    for t in tris:
+        d.polygon([(float(u) * T, float(v) * T) for u, v in UV[t]], fill=255)
+    m = (np.asarray(cov) > 0).reshape(N, k, N, k)
+    cnt = m.sum((1, 3))
+    acc = (full.reshape(N, k, N, k, 3).astype(np.float64) * m[..., None]).sum((1, 3))
+    has = cnt > 0
+    out = np.zeros((N, N, 3), np.uint8)
+    out[has] = (acc[has] / cnt[has][:, None] + 0.5).astype(np.uint8)
+    _, (iy, ix) = ndimage.distance_transform_edt(~has, return_indices=True)
+    out = out[iy, ix]
+    print(f'texture: {int(has.sum())} of {N * N} texels used by triangles, the rest padded')
+    return out
+
+
+def face_variants(P, UV, F, full, face, N, out, baked=None, final=None):
     """Paint eye / mouth variants on the full-resolution texture, drawn in front-view model coordinates so the
     drawing runs across texture seams, and return the changed patches at N x N.
 
@@ -381,6 +480,24 @@ def face_variants(P, UV, F, full, face, N, out):
         if z > zmax.get(k, -9):
             zmax[k] = z
     vis = np.array([z >= zmax[k] - 0.012 for k, z in zip(key, Z)])
+    # texels just behind the face (the model's own big eye whites under the skin) poke through by a pixel
+    # when he moves: white specks. Each takes the colour of the face in front of it, so nothing shows.
+    top = {}
+    for k, z, y_, x_ in zip(key, Z, ty, tx):
+        if z >= zmax[k]:
+            top[k] = full[y_, x_]
+    k_ = T // N
+    box = (baked if baked is not None else np.asarray(Image.fromarray(full).resize((N, N), Image.BOX))).copy()
+    near = np.zeros(len(X), bool)                   # around the eyes only (the open mouth must stay red)
+    for e in eyes:
+        near |= ((X - e['x']) / e['rx']) ** 2 + ((Y - e['y']) / e['ry']) ** 2 < 16.0
+    hid = ~vis & near & (np.array([zmax[k] for k in key]) - Z < 0.08)
+    for y_, x_, k in zip(ty[hid], tx[hid], key[hid]):
+        full[y_, x_] = top[k]
+    for y_, x_ in set(zip((ty[hid] // k_).tolist(), (tx[hid] // k_).tolist())):
+        blk = full[y_ * k_:(y_ + 1) * k_, x_ * k_:(x_ + 1) * k_].reshape(-1, 3)
+        box[y_, x_] = blk.mean(0)
+    print(f'face: {int(hid.sum())} texels just behind the face coloured like the face in front')
     # around the eyes keep the texels hidden from straight ahead too (the socket's upper slope): seen
     # from above, as when he sleeps with his head down, they would still show the open eye
     for e in eyes:
@@ -399,7 +516,7 @@ def face_variants(P, UV, F, full, face, N, out):
     print(f'face: {len(X)} texels, skin colour {tuple(skin)}')
 
     if os.environ.get('FACE_DUMP'):                 # debugging: the face texels in model coordinates
-        np.savez(os.environ['FACE_DUMP'], X=X, Y=Y, Z=Z, orig=orig, skin=skin)
+        np.savez(os.environ['FACE_DUMP'], X=X, Y=Y, Z=Z, orig=orig, skin=skin, ty=ty, tx=tx)
     th = 0.0075                                     # line thickness, model units
 
     def erase(col, s, t):
@@ -570,13 +687,44 @@ def face_variants(P, UV, F, full, face, N, out):
         elif variant == 'flat':                     # bored: a short line, a bit to one side
             seg(col, (mx - w * 0.3, my + 0.004), (mx + w * 0.75, my - 0.004), th * 2.6)
 
-    def downsample(col):
-        img = full.copy()
-        img[ty, tx] = col
-        return np.asarray(Image.fromarray(img).resize((N, N), Image.BOX))
+    # Down to the board's N x N from the face's own texels only. The face's texture is in many small
+    # pieces; a plain box average also took the texels between them (and the hidden eye white), which
+    # showed as a pale ring around the painted-over eyes.
+    k = T // N
+    blk = (ty // k) * N + (tx // k)
+    cnt = np.bincount(blk, minlength=N * N)
 
-    base = np.asarray(Image.fromarray(full).resize((N, N), Image.BOX)).astype(np.int32)
-    result = {'pool': []}
+    # The board's model is simplified: its face triangles read some texels no original face triangle
+    # covers (white eye, wool). Those get the nearest face texel's colour in every picture.
+    need = np.zeros(N * N, bool)
+    if final is not None:
+        from PIL import ImageDraw
+        fp, fuv, ft = final
+        A, B, C = fp[ft[:, 0]], fp[ft[:, 1]], fp[ft[:, 2]]
+        cen = (A + B + C) / 3
+        nz = np.cross(B - A, C - A)
+        nz = nz[:, 2] / np.maximum(np.linalg.norm(nz, axis=1), 1e-12)
+        fsel = (cen[:, 0] > x0) & (cen[:, 0] < x1) & (cen[:, 1] > y0) & (cen[:, 1] < y1) & (nz > 0.1)
+        cov = Image.new('L', (N, N), 0)
+        d = ImageDraw.Draw(cov)
+        for t in ft[fsel]:
+            d.polygon([(float(u) * N, float(v) * N) for u, v in fuv[t]], fill=255, outline=255)
+        need = np.asarray(cov).reshape(-1) > 0
+    has = cnt > 0
+    fill = need & ~has
+    _, (iy, ix) = ndimage.distance_transform_edt(~has.reshape(N, N), return_indices=True)
+    src = (iy * N + ix).reshape(-1)[fill]
+    print(f'face: {int(fill.sum())} texels of the simplified face filled from the nearest face texel')
+
+    def downsample(col):
+        out = box.reshape(-1, 3).copy()
+        for ch in range(3):
+            out[has, ch] = (np.bincount(blk, col[:, ch].astype(np.float64), N * N)[has] / cnt[has] + 0.5).astype(np.uint8)
+        out[fill] = out[src]
+        return out.reshape(N, N, 3)
+
+    base = downsample(orig.astype(np.uint8)).astype(np.int32)
+    result = {'pool': [], 'base': base.astype(np.uint8)}     # the texture with the face cleaned (see above)
     previews = []
     taken = np.zeros((N, N), bool)               # texels covered by an earlier feature's patches
     for key, variants, painter in (('eye', EYE_VARIANTS, lambda col, v: [paint_eye(col, e, v) for e in eyes]),
@@ -633,10 +781,50 @@ def face_variants(P, UV, F, full, face, N, out):
     return result
 
 
+def thicken_arms(P, b0, b1, name, pivot, f):
+    """The Meshy arms are thin sticks (fragile, cheap-looking in a T-pose): push the arm vertices away
+    from the arm's centre line (upper-arm pivot -> wrist pivot) by f, tapering towards the wrist, where
+    the hand (scaled a little, about its own pivot) takes over. After rig_repair only the skin arm is
+    left on the arm bones (the wool went to the chest). Every copy of a point (texture seams) moves
+    the same, or the mesh tears. In place."""
+    if f == 1:
+        return
+    idx = {v: k for k, v in name.items()}
+    hand_f = 1 + (f - 1) * 0.3
+    for s in ('L', 'R'):
+        need = [f'UPPERARM_{s}', f'FOREARM_{s}', f'WRIST_{s}', f'HAND_{s}']
+        if not all(n in idx for n in need):
+            continue
+        ua, fa, wr, hd = (idx[n] for n in need)
+        a, b, h = np.array(pivot[ua]), np.array(pivot[wr]), np.array(pivot[hd])
+        ab = b - a
+        L2 = ab @ ab
+        arm = np.isin(b0, [ua, fa, wr])
+        hand = np.isin(b0, [hd])
+        new = P.copy()
+        u = np.clip((P - a) @ ab / L2, 0, 1)
+        c = a + u[:, None] * ab
+        k = np.where(u < 0.75, f, f + (hand_f - f) * (u - 0.75) / 0.25)
+        new[arm] = c[arm] + (P[arm] - c[arm]) * k[arm, None]
+        new[hand] = h + (P[hand] - h) * hand_f
+        moved = arm | hand
+        # the same point under another bone (a seam copy) takes the moved copy's place
+        key = [tuple(np.round(p, 5)) for p in P]
+        to = {key[i]: new[i] for i in np.where(moved)[0]}
+        n = 0
+        for i in range(len(P)):
+            t = to.get(key[i])
+            if t is not None:
+                P[i] = t
+                n += 1
+        print(f'arms: {s} {int(arm.sum())} arm and {int(hand.sum())} hand vertices ({n} with seam copies), x{f} / x{hand_f:.2f}')
+
+
 def hand_centres(P, UV, full, b0, name):
     """Meshy curled the hands into loose rings: with the arm up you look through the hand where the palm
     should be. The board fills it with a skin-coloured palm (a small ellipsoid on the hand bone), placed
-    and sized from the hand's own skin vertices. Returns [(x, y, z, rx, ry, rz, rgb)] for L, R."""
+    in the hole and sized to cover it. Returns [(x, y, z, rx, ry, rz, rgb)] for L, R."""
+    from scipy.spatial import cKDTree, Delaunay
     T = full.shape[0]
     idx = {v: k for k, v in name.items()}
     out = []
@@ -647,13 +835,96 @@ def hand_centres(P, UV, full, b0, name):
         col = full[np.clip((UV[hv, 1] * T).astype(int), 0, T - 1), np.clip((UV[hv, 0] * T).astype(int), 0, T - 1)].astype(int)
         skin = (col[:, 0] - col[:, 2]) > 40                 # skin-coloured, not wool
         p = P[hv[skin]]
-        lo, hi = np.percentile(p, 15, axis=0), np.percentile(p, 85, axis=0)
-        c = (lo + hi) / 2
-        r = np.maximum((hi - lo) / 2 * np.array([1.6, 1.15, 1.0]), [0.022, 0.024, 0.03])   # a full palm, not a sliver
+        # the hole: the point inside the hand that is farthest from the hand's surface (the biggest empty
+        # ball inside the ring). Not the middle of the skin vertices: most of them are on the fingers, so
+        # that put the palm on the fingertips and left the hole open (black on the board's black screen).
+        lo, hi = p.min(axis=0), p.max(axis=0)
+        g = np.stack(np.meshgrid(*[np.linspace(lo[k], hi[k], 24) for k in range(3)], indexing='ij'), -1).reshape(-1, 3)
+        g = g[Delaunay(p).find_simplex(g) >= 0]                       # inside the hand, not beside it
+        d, _ = cKDTree(p).query(g)
+        c = g[np.argmax(d)]
+        hole = d.max()
+        # an oval a bit bigger than the hole, so it meets the fingers all round; flat across the palm
+        r = np.array([hole, hole, hole]) * 1.5
+        r[np.argmin(hi - lo)] *= 0.7
         rgb = tuple(int(v) for v in np.median(col[skin], axis=0))
         out.append((*c, *r, rgb))
         print(f'hand: {n} palm centre {np.round(c, 3)} radii {np.round(r, 3)} colour {rgb}')
     return out
+
+
+def sleeve_plugs(P, UV, full, tris):
+    """rig_repair cuts the arms free from the wool and leaves an opening at each shoulder: on the board's black
+    screen you see black through it. Find those holes (loops of edges used by one triangle only, after welding
+    the texture seams) and return a wool ellipsoid inside the body behind each, coloured like the wool around it.
+    Returns [(x, y, z, rx, ry, rz, rgb)], one per hole (two per side: the shoulder slit, the sleeve's end)."""
+    from collections import defaultdict
+    key = {}
+    weld = np.array([key.setdefault(tuple(np.round(p, 4)), len(key)) for p in P])
+    rep_v = {}
+    for i, w in enumerate(weld):
+        rep_v.setdefault(w, i)
+    count = defaultdict(int)
+    for t in tris:
+        a, b, c = (rep_v[weld[v]] for v in t)
+        for e in ((a, b), (b, c), (c, a)):
+            count[(min(e), max(e))] += 1
+    adj = defaultdict(set)
+    for (a, b), n in count.items():
+        if n == 1:
+            adj[a].add(b); adj[b].add(a)
+    seen, out = set(), []
+    loops = []
+    for v in adj:
+        if v in seen:
+            continue
+        comp, stack = [], [v]
+        while stack:
+            u = stack.pop()
+            if u not in seen:
+                seen.add(u); comp.append(u); stack.extend(adj[u])
+        loops.append(comp)
+    T = full.shape[0]
+    holes = [c for c in loops if len(c) >= 8 and abs(P[c, 0].mean()) > 0.2 and 0.25 < P[c, 1].mean() < 0.75]
+    if not holes:
+        return None
+    for comp in sorted(holes, key=lambda c: (-np.sign(P[c, 0].mean()), -P[c, 1].mean())):   # L then R, top first
+        p = P[comp]
+        side = np.sign(p[:, 0].mean())
+        lo, hi = p.min(0), p.max(0)
+        # inside the body, just behind the hole: the arm lies in the slit, in front of the plug, and stays
+        # visible; through the slit you see wool instead of the screen. (Over the hole it swallowed the arm.)
+        # Flat and wide, so its face stays close behind the edges too; a bit taller above the hole (the
+        # shoulder top, seen from behind), ending just under it (lower, it showed under the wool skirt).
+        inner = np.percentile(side * p[:, 0], 25)        # the inner part of the hole's edge (its deepest point let you see past at an angle)
+        top, bottom = hi[1] + min(0.08, 0.4 * (hi[1] - lo[1])), lo[1] - 0.015
+        r = np.array([0.10, (top - bottom) / 2, (hi[2] - lo[2]) / 2 * 1.6 + 0.03])
+        c = np.array([side * (inner - 0.004 - r[0]), (top + bottom) / 2, (lo[2] + hi[2]) / 2])
+        col = full[np.clip((UV[comp, 1] * T).astype(int), 0, T - 1), np.clip((UV[comp, 0] * T).astype(int), 0, T - 1)]
+        bright = col[col.sum(1) >= np.percentile(col.sum(1), 50)]          # the wool, not the skin at the arm
+        rgb = tuple(int(v) for v in np.median(bright, axis=0))            # unlit: as bright as the wool in light around it
+        out.append((*c, *r, rgb))
+        print(f'arm hole {"L" if side > 0 else "R"}: {len(comp)} edge vertices, y {lo[1]:.3f}..{hi[1]:.3f}, '
+              f'plug centre {np.round(c, 3)} radii {np.round(r, 3)} colour {rgb}')
+    return out
+
+
+def body_core(P, tris, b0, name):
+    """The biggest box-shaped ellipsoid that fits inside the body's wool (all the torso's vertices stay
+    outside it): drawn wool-coloured inside the body, so a gap that opens at the shoulder when an arm
+    moves shows wool, not the black screen. Returns (x, y, z, rx, ry, rz)."""
+    idx = {v: k for k, v in name.items()}
+    torso = [idx[n] for n in ('PELVIS', 'SPINE0', 'SPINE1', 'SPINE2', 'CHEST', 'CLAVICLE_L', 'CLAVICLE_R') if n in idx]
+    used = np.zeros(len(P), bool)
+    used[np.asarray(tris).reshape(-1)] = True
+    v = P[used & np.isin(b0, torso)]
+    v = v[(v[:, 1] > 0.25) & (v[:, 1] < 0.64)]
+    lo, hi = np.percentile(v, 2, axis=0), np.percentile(v, 98, axis=0)
+    c, r = (lo + hi) / 2, (hi - lo) / 2
+    d = np.sqrt((((v - c) / r) ** 2).sum(1))
+    k = d.min() * 0.95                               # every torso vertex outside, with a margin
+    print(f'body core: centre {np.round(c, 3)} radii {np.round(r * k, 3)} (x{k:.2f} of the box)')
+    return (*c, *(r * k))
 
 
 def rig_repair(P, NRM, UV, full, b0, b1, w0, name, parent, pivot, cfg, tris):

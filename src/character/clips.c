@@ -26,7 +26,7 @@ float ch_ease(ch_ease_t e, float u)
     }
 }
 
-static int held_channel(int ch) { return ch == CH_MOUTH_KIND || ch == CH_OVERLAY; }
+static int held_channel(int ch) { return CH_HELD(ch); }
 
 void ch_clip_eval(const ch_clip_t *c, float t, ch_pose_t *out, float w)
 {
@@ -210,31 +210,7 @@ static const ch_key_t base_talk_sleepy_keys[] = {
 };
 CLIP(base_talk_sleepy, "talk-sleepy", 4, 1);
 
-static const ch_key_t base_sleep_keys[] = {
-    K(CHEST_X, 0, 0.12f, S),
-    K(HEAD_X, 0, 0.30f, S), K(HEAD_X, 2.5f, 0.36f, S), K(HEAD_X, 5, 0.30f, S),
-    K(HEAD_Z, 0, 0.12f, S),
-    K(UAL_Z, 0, -0.02f, S), K(UAR_Z, 0, 0.02f, S),
-    K(CH_LID_L, 0, 1, S), K(CH_LID_R, 0, 1, S),
-    K(CH_BUBBLE, 0, 0.3f, S), K(CH_BUBBLE, 2.5f, 1, S), K(CH_BUBBLE, 5, 0.3f, S),
-    K(CH_MOUTH, 0, 0, S), K(CH_MOUTH, 2.2f, 0, S), K(CH_MOUTH, 2.6f, 0.3f, S), K(CH_MOUTH, 3.2f, 0, S),
-    K(CH_MOUTH_KIND, 0, VIS_O, H),
-    K(CH_OVERLAY, 0, OV_ZZZ, H),
-    K(EARL_Z, 0, -0.5f, S), K(EARR_Z, 0, 0.5f, S),
-};
-CLIP(base_sleep, "sleep", 5, 1);
 
-static const ch_key_t base_happy_keys[] = {
-    K(CH_TY, 0, 0, N), K(CH_TY, 0.45f, 0.06f, N), K(CH_TY, 0.9f, 0, S),
-    K(CH_SY, 0, 0.96f, S), K(CH_SY, 0.2f, 1.05f, S), K(CH_SY, 0.9f, 0.96f, S),
-    K(HEAD_Z, 0, 0.15f, S), K(HEAD_Z, 0.9f, -0.15f, S), K(HEAD_Z, 1.8f, 0.15f, S),
-    K(PELV_Z, 0, -0.05f, S), K(PELV_Z, 0.9f, 0.05f, S), K(PELV_Z, 1.8f, -0.05f, S),
-    K(UAL_Z, 0, 2.0f, S), K(UAL_Z, 0.3f, 2.4f, S), K(UAL_Z, 0.6f, 2.0f, S),
-    K(UAR_Z, 0, -2.4f, S), K(UAR_Z, 0.3f, -2.0f, S), K(UAR_Z, 0.6f, -2.4f, S),
-    K(FAL_Z, 0, 0.4f, S), K(FAR_Z, 0, -0.4f, S),
-    K(CH_LID_L, 0, 0.75f, S), K(CH_LID_R, 0, 0.75f, S), K(CH_SMILE, 0, 1, S), K(CH_MOUTH, 0, 0.4f, S),
-};
-CLIP(base_happy, "happy", 1.8f, 1);
 
 /* ---- one-shot scenes ---- */
 
@@ -261,6 +237,7 @@ static const ch_key_t act_startle_keys[] = {
     K(CH_LID_L, 0, 0, N), K(CH_LID_R, 0, 0, N),
     K(CH_MOUTH, 0, 0.6f, N), K(CH_MOUTH, 0.5f, 0.6f, S), K(CH_MOUTH, 0.8f, 0, S),
     K(CH_MOUTH_KIND, 0, VIS_O, H), K(CH_MOUTH_KIND, 0.8f, VIS_REST, H),
+    K(CH_MOUTH_PIC, 0, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 0.4f, -1, H),
     K(CH_BROW_UP, 0, 1, N), K(CH_BROW_UP, 0.9f, 0, S),
     K(UAL_Z, 0, 0.1f, N), K(UAL_Z, 0.15f, 1.3f, N), K(UAL_Z, 0.9f, 0.1f, S),
     K(UAR_Z, 0, -0.1f, N), K(UAR_Z, 0.15f, -1.3f, N), K(UAR_Z, 0.9f, -0.1f, S),
@@ -351,6 +328,7 @@ static const ch_key_t act_hide_keys[] = {
     K(HEAD_Z, 0, 0, S), K(HEAD_Z, 1.4f, 0, S), K(HEAD_Z, 1.7f, 0.28f, S), K(HEAD_Z, 2.3f, 0.28f, S), K(HEAD_Z, 2.6f, 0, S),   /* peeks */
     K(CH_MOUTH, 0, 0.3f, N), K(CH_MOUTH, 3.0f, 0, S),
     K(CH_MOUTH_KIND, 0, VIS_O, H), K(CH_MOUTH_KIND, 2.8f, VIS_REST, H),
+    K(CH_MOUTH_PIC, 0, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 2.8f, -1, H),
     K(CH_OVERLAY, 0, OV_SWEAT, H), K(CH_OVERLAY, 2.8f, OV_NONE, H),
 };
 CLIP(act_hide, "hide", 3.0f, 0);
@@ -412,6 +390,8 @@ static const ch_key_t act_stomp_keys[] = {
     K(CH_BROW_R, 0, 0, N), K(CH_BROW_R, 0.15f, 0.9f, N), K(CH_BROW_R, 1.4f, 0.9f, S), K(CH_BROW_R, 1.6f, 0.3f, S),
     K(CH_MOUTH, 0, 0, N), K(CH_MOUTH, 0.15f, 0.7f, N), K(CH_MOUTH, 1.3f, 0.7f, S), K(CH_MOUTH, 1.6f, 0, S),
     K(CH_MOUTH_KIND, 0, VIS_TEETH, H), K(CH_MOUTH_KIND, 1.5f, VIS_REST, H),
+    K(CH_MOUTH_PIC, 0, -1, H), K(CH_MOUTH_PIC, 0.15f, FACE_MOUTH_SCREAM, H), K(CH_MOUTH_PIC, 0.8f, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 1.5f, -1, H),
+    K(CH_EYE_PIC, 0, -1, H), K(CH_EYE_PIC, 0.15f, FACE_EYE_SQUEEZE, H), K(CH_EYE_PIC, 0.8f, -1, H),
     K(CH_SMILE, 0, 0, N), K(CH_SMILE, 0.15f, -0.6f, N), K(CH_SMILE, 1.6f, 0, S),
     K(HEAD_X, 0, 0, S), K(HEAD_X, 0.2f, 0.1f, N), K(HEAD_X, 1.6f, 0, S),
     K(CH_OVERLAY, 0, OV_ANGER, H), K(CH_OVERLAY, 1.4f, OV_NONE, H),
@@ -442,6 +422,14 @@ static const ch_key_t act_shiver_keys[] = {
     K(CH_BROW_R, 0, 0, S), K(CH_BROW_R, 0.3f, -0.5f, S), K(CH_BROW_R, 2.5f, 0, S),
     K(CH_MOUTH, 0, 0.2f, S), K(CH_MOUTH, 2.5f, 0, S),
     K(CH_MOUTH_KIND, 0, VIS_U, H), K(CH_MOUTH_KIND, 2.4f, VIS_REST, H),
+    K(CH_MOUTH_PIC, 0, -1, H),
+    K(CH_MOUTH_PIC, 0.20f, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 0.32f, FACE_MOUTH_WAVY, H),
+    K(CH_MOUTH_PIC, 0.44f, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 0.56f, FACE_MOUTH_WAVY, H),
+    K(CH_MOUTH_PIC, 0.68f, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 0.80f, FACE_MOUTH_WAVY, H),
+    K(CH_MOUTH_PIC, 0.92f, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 1.30f, FACE_MOUTH_WAVY, H),
+    K(CH_MOUTH_PIC, 1.42f, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 1.54f, FACE_MOUTH_WAVY, H),
+    K(CH_MOUTH_PIC, 1.66f, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 1.78f, FACE_MOUTH_WAVY, H),
+    K(CH_MOUTH_PIC, 1.90f, FACE_MOUTH_TEETH, H), K(CH_MOUTH_PIC, 2.30f, -1, H),
 };
 CLIP(act_shiver, "shiver", 2.5f, 0);
 
@@ -547,6 +535,212 @@ static const ch_key_t act_cheer_keys[] = {
 };
 CLIP(act_cheer, "cheer", 2.0f, 0);
 
+/* ---- talking / listening gestures (the expression chooses them, expr.c) ---- */
+
+/* talking/01, 08: a determined fist pump next to the head, twice. His arms are short and the head is big:
+   the hand cannot reach the middle of the body, so the gestures happen at his sides. */
+static const ch_key_t act_fist_keys[] = {
+    K(UAR_X, 0, 0, S), K(UAR_X, 0.35f, -0.4f, S), K(UAR_X, 1.7f, -0.4f, S), K(UAR_X, 2.2f, 0, S),
+    K(UAR_Z, 0, -0.1f, S), K(UAR_Z, 0.35f, -1.1f, A), K(UAR_Z, 0.6f, -0.8f, N), K(UAR_Z, 0.85f, -1.15f, N), K(UAR_Z, 1.1f, -0.8f, N), K(UAR_Z, 1.7f, -1.0f, S), K(UAR_Z, 2.2f, -0.1f, S),
+    K(FAR_X, 0, 0, S), K(FAR_X, 0.35f, -2.1f, A), K(FAR_X, 0.6f, -1.6f, N), K(FAR_X, 0.85f, -2.2f, N), K(FAR_X, 1.1f, -1.6f, N), K(FAR_X, 1.7f, -2.0f, S), K(FAR_X, 2.2f, 0, S),
+    K(FAR_Z, 0, 0, S), K(FAR_Z, 0.35f, -0.6f, S), K(FAR_Z, 1.7f, -0.6f, S), K(FAR_Z, 2.2f, 0, S),
+    K(HEAD_X, 0, 0, S), K(HEAD_X, 0.6f, 0.08f, N), K(HEAD_X, 0.85f, -0.04f, N), K(HEAD_X, 1.1f, 0.08f, N), K(HEAD_X, 1.5f, 0, S),
+    K(CHEST_Y, 0, 0, S), K(CHEST_Y, 0.4f, 0.1f, S), K(CHEST_Y, 1.7f, 0.1f, S), K(CHEST_Y, 2.2f, 0, S),
+    K(CH_SY, 0, 1, S), K(CH_SY, 0.6f, 0.97f, N), K(CH_SY, 0.85f, 1.02f, N), K(CH_SY, 1.1f, 0.97f, N), K(CH_SY, 1.5f, 1, S),
+};
+CLIP(act_fist, "fist", 2.2f, 0);
+
+/* talking/02: both hands up at the chest, rubbing a little, head tilted (please... / sorry...) */
+static const ch_key_t act_plead_keys[] = {
+    K(UAL_Z, 0, 0.1f, S), K(UAL_Z, 0.4f, 1.3f, S), K(UAL_Z, 2.2f, 1.3f, S), K(UAL_Z, 2.7f, 0.1f, S),
+    K(UAR_Z, 0, -0.1f, S), K(UAR_Z, 0.4f, -1.3f, S), K(UAR_Z, 2.2f, -1.3f, S), K(UAR_Z, 2.7f, -0.1f, S),
+    K(UAL_X, 0, 0, S), K(UAL_X, 0.4f, -0.3f, S), K(UAL_X, 2.2f, -0.3f, S), K(UAL_X, 2.7f, 0, S),
+    K(UAR_X, 0, 0, S), K(UAR_X, 0.4f, -0.3f, S), K(UAR_X, 2.2f, -0.3f, S), K(UAR_X, 2.7f, 0, S),
+    K(FAL_X, 0, 0, S), K(FAL_X, 0.4f, -1.9f, S), K(FAL_X, 2.2f, -1.9f, S), K(FAL_X, 2.7f, 0, S),
+    K(FAR_X, 0, 0, S), K(FAR_X, 0.4f, -1.9f, S), K(FAR_X, 2.2f, -1.9f, S), K(FAR_X, 2.7f, 0, S),
+    K(FAL_Z, 0, 0, S), K(FAL_Z, 0.7f, 0.2f, S), K(FAL_Z, 1.0f, -0.1f, S), K(FAL_Z, 1.3f, 0.2f, S), K(FAL_Z, 1.6f, -0.1f, S), K(FAL_Z, 2.2f, 0, S),
+    K(FAR_Z, 0, 0, S), K(FAR_Z, 0.7f, -0.2f, S), K(FAR_Z, 1.0f, 0.1f, S), K(FAR_Z, 1.3f, -0.2f, S), K(FAR_Z, 1.6f, 0.1f, S), K(FAR_Z, 2.2f, 0, S),
+    K(HEAD_Z, 0, 0, S), K(HEAD_Z, 0.5f, 0.16f, S), K(HEAD_Z, 2.2f, 0.16f, S), K(HEAD_Z, 2.7f, 0, S),
+    K(HEAD_X, 0, 0, S), K(HEAD_X, 0.5f, 0.1f, S), K(HEAD_X, 2.2f, 0.1f, S), K(HEAD_X, 2.7f, 0, S),
+    K(CH_SY, 0, 1, S), K(CH_SY, 0.5f, 0.97f, S), K(CH_SY, 2.2f, 0.97f, S), K(CH_SY, 2.7f, 1, S),
+};
+CLIP(act_plead, "plead", 2.7f, 0);
+
+/* idle-listening/03, talking/04: "hmm": a hand up at the jaw, head tilted onto it, eyes up */
+static const ch_key_t act_chin_keys[] = {
+    K(UAR_X, 0, 0, S), K(UAR_X, 0.5f, -0.45f, S), K(UAR_X, 2.8f, -0.45f, S), K(UAR_X, 3.3f, 0, S),
+    K(UAR_Z, 0, -0.1f, S), K(UAR_Z, 0.5f, -0.95f, S), K(UAR_Z, 2.8f, -0.95f, S), K(UAR_Z, 3.3f, -0.1f, S),
+    K(FAR_X, 0, 0, S), K(FAR_X, 0.5f, -2.1f, S), K(FAR_X, 2.8f, -2.1f, S), K(FAR_X, 3.3f, 0, S),
+    K(FAR_Z, 0, 0, S), K(FAR_Z, 0.5f, -0.45f, S), K(FAR_Z, 1.2f, -0.35f, S), K(FAR_Z, 1.8f, -0.5f, S), K(FAR_Z, 2.8f, -0.45f, S), K(FAR_Z, 3.3f, 0, S),
+    K(HEAD_Z, 0, 0, S), K(HEAD_Z, 0.6f, -0.14f, S), K(HEAD_Z, 2.8f, -0.14f, S), K(HEAD_Z, 3.3f, 0, S),
+    K(HEAD_X, 0, 0, S), K(HEAD_X, 0.6f, -0.06f, S), K(HEAD_X, 2.8f, -0.06f, S), K(HEAD_X, 3.3f, 0, S),
+    K(CH_GAZE_Y, 0, 0, S), K(CH_GAZE_Y, 0.6f, 0.5f, S), K(CH_GAZE_Y, 2.7f, 0.5f, S), K(CH_GAZE_Y, 3.2f, 0, S),
+    K(CH_GAZE_X, 0, 0, S), K(CH_GAZE_X, 0.6f, 0.3f, S), K(CH_GAZE_X, 2.7f, 0.3f, S), K(CH_GAZE_X, 3.2f, 0, S),
+};
+CLIP(act_chin, "chin", 3.3f, 0);
+
+/* ---- listening cues: soft whole-body reactions to what the child is saying (ch_cue). They start and
+ *      end on the listen pose (chest 0.10, head tilt 0.22, arms 0.10, forearms -0.5, ears 0.3) and stay
+ *      small: he reacts, he does not act. ---- */
+
+static const ch_key_t act_cue_happy_keys[] = {              /* "好玩 / 开心": a little bounce, wag, smile */
+    K(CH_TY, 0, 0, S), K(CH_TY, 0.2f, 0.025f, S), K(CH_TY, 0.4f, 0, S), K(CH_TY, 0.6f, 0.018f, S), K(CH_TY, 0.8f, 0, S),
+    K(CHEST_X, 0, 0.10f, S), K(CHEST_X, 0.3f, 0.03f, S), K(CHEST_X, 1.1f, 0.03f, S), K(CHEST_X, 1.5f, 0.10f, S),
+    K(HEAD_Z, 0, 0.22f, S), K(HEAD_Z, 0.4f, 0.10f, S), K(HEAD_Z, 1.1f, 0.10f, S), K(HEAD_Z, 1.5f, 0.22f, S),
+    K(UAL_Z, 0, 0.10f, S), K(UAL_Z, 0.3f, 0.35f, S), K(UAL_Z, 1.1f, 0.35f, S), K(UAL_Z, 1.5f, 0.10f, S),
+    K(UAR_Z, 0, -0.10f, S), K(UAR_Z, 0.3f, -0.35f, S), K(UAR_Z, 1.1f, -0.35f, S), K(UAR_Z, 1.5f, -0.10f, S),
+    K(EARL_Z, 0, 0.3f, S), K(EARL_Z, 0.3f, 0.5f, S), K(EARL_Z, 1.5f, 0.3f, S),
+    K(EARR_Z, 0, -0.3f, S), K(EARR_Z, 0.3f, -0.5f, S), K(EARR_Z, 1.5f, -0.3f, S),
+    K(TAIL_Z, 0, 0, S), K(TAIL_Z, 0.25f, 0.4f, S), K(TAIL_Z, 0.5f, -0.4f, S), K(TAIL_Z, 0.75f, 0.4f, S), K(TAIL_Z, 1.0f, 0, S),
+    K(CH_SMILE, 0, 0, S), K(CH_SMILE, 0.3f, 0.6f, S), K(CH_SMILE, 1.5f, 0.3f, S),
+};
+CLIP(act_cue_happy, "cue-happy", 1.5f, 0);
+
+static const ch_key_t act_cue_funny_keys[] = {              /* "哈哈": leans back, shoulders shake once, squints */
+    K(CHEST_X, 0, 0.10f, S), K(CHEST_X, 0.3f, 0.0f, S), K(CHEST_X, 1.0f, 0.0f, S), K(CHEST_X, 1.3f, 0.10f, S),
+    K(HEAD_X, 0, 0.05f, S), K(HEAD_X, 0.3f, -0.06f, S), K(HEAD_X, 1.0f, -0.06f, S), K(HEAD_X, 1.3f, 0.05f, S),
+    K(CHEST_Z, 0, 0, S), K(CHEST_Z, 0.35f, 0.04f, S), K(CHEST_Z, 0.5f, -0.04f, S), K(CHEST_Z, 0.65f, 0.04f, S), K(CHEST_Z, 0.8f, -0.03f, S), K(CHEST_Z, 1.0f, 0, S),
+    K(CH_SMILE, 0, 0, S), K(CH_SMILE, 0.25f, 0.7f, S), K(CH_SMILE, 1.3f, 0.3f, S),
+    K(CH_LID_L, 0, 0, S), K(CH_LID_L, 0.3f, 0.4f, S), K(CH_LID_L, 1.0f, 0.4f, S), K(CH_LID_L, 1.3f, 0, S),
+    K(CH_LID_R, 0, 0, S), K(CH_LID_R, 0.3f, 0.4f, S), K(CH_LID_R, 1.0f, 0.4f, S), K(CH_LID_R, 1.3f, 0, S),
+};
+CLIP(act_cue_funny, "cue-funny", 1.3f, 0);
+
+static const ch_key_t act_cue_sad_keys[] = {                /* "难过 / 疼": head lowers, leans in, ears down */
+    K(CHEST_X, 0, 0.10f, S), K(CHEST_X, 0.5f, 0.17f, S), K(CHEST_X, 1.5f, 0.17f, S), K(CHEST_X, 1.9f, 0.10f, S),
+    K(HEAD_X, 0, 0.05f, S), K(HEAD_X, 0.5f, 0.17f, S), K(HEAD_X, 1.5f, 0.17f, S), K(HEAD_X, 1.9f, 0.05f, S),
+    K(HEAD_Z, 0, 0.22f, S), K(HEAD_Z, 0.5f, 0.12f, S), K(HEAD_Z, 1.5f, 0.12f, S), K(HEAD_Z, 1.9f, 0.22f, S),
+    K(EARL_Z, 0, 0.3f, S), K(EARL_Z, 0.5f, -0.05f, S), K(EARL_Z, 1.5f, -0.05f, S), K(EARL_Z, 1.9f, 0.3f, S),
+    K(EARR_Z, 0, -0.3f, S), K(EARR_Z, 0.5f, 0.05f, S), K(EARR_Z, 1.5f, 0.05f, S), K(EARR_Z, 1.9f, -0.3f, S),
+    K(UAL_Z, 0, 0.10f, S), K(UAL_Z, 0.5f, 0.04f, S), K(UAL_Z, 1.9f, 0.10f, S),
+    K(UAR_Z, 0, -0.10f, S), K(UAR_Z, 0.5f, -0.04f, S), K(UAR_Z, 1.9f, -0.10f, S),
+    K(CH_SMILE, 0, 0, S), K(CH_SMILE, 0.4f, -0.4f, S), K(CH_SMILE, 1.9f, -0.2f, S),
+    K(CH_GAZE_Y, 0, 0.1f, S), K(CH_GAZE_Y, 0.5f, -0.1f, S), K(CH_GAZE_Y, 1.9f, 0.1f, S),
+};
+CLIP(act_cue_sad, "cue-sad", 1.9f, 0);
+
+static const ch_key_t act_cue_scary_keys[] = {              /* "灰太狼": shrinks back a little, hands up, a shiver */
+    K(CHEST_X, 0, 0.10f, S), K(CHEST_X, 0.25f, -0.03f, N), K(CHEST_X, 1.2f, -0.03f, S), K(CHEST_X, 1.6f, 0.10f, S),
+    K(HEAD_Z, 0, 0.22f, S), K(HEAD_Z, 0.25f, 0.06f, S), K(HEAD_Z, 1.2f, 0.06f, S), K(HEAD_Z, 1.6f, 0.22f, S),
+    K(CH_SY, 0, 1, S), K(CH_SY, 0.25f, 0.97f, N), K(CH_SY, 1.2f, 0.97f, S), K(CH_SY, 1.6f, 1, S),
+    K(FAL_X, 0, -0.5f, S), K(FAL_X, 0.3f, -1.1f, S), K(FAL_X, 1.2f, -1.1f, S), K(FAL_X, 1.6f, -0.5f, S),
+    K(FAR_X, 0, -0.5f, S), K(FAR_X, 0.3f, -1.1f, S), K(FAR_X, 1.2f, -1.1f, S), K(FAR_X, 1.6f, -0.5f, S),
+    K(EARL_Z, 0, 0.3f, S), K(EARL_Z, 0.3f, 0.05f, S), K(EARL_Z, 1.6f, 0.3f, S),
+    K(EARR_Z, 0, -0.3f, S), K(EARR_Z, 0.3f, -0.05f, S), K(EARR_Z, 1.6f, -0.3f, S),
+    K(CH_TREMBLE, 0, 0, S), K(CH_TREMBLE, 0.3f, 0.25f, S), K(CH_TREMBLE, 1.0f, 0.25f, S), K(CH_TREMBLE, 1.4f, 0, S),
+    K(CH_BROW_UP, 0, 0, S), K(CH_BROW_UP, 0.25f, 0.5f, S), K(CH_BROW_UP, 1.6f, 0, S),
+    K(CH_WIDE, 0, 0, S), K(CH_WIDE, 0.25f, 0.2f, S), K(CH_WIDE, 1.6f, 0, S),
+};
+CLIP(act_cue_scary, "cue-scary", 1.6f, 0);
+
+static const ch_key_t act_cue_food_keys[] = {               /* "蛋糕!": perks up, eyes dreamy, licks his lips */
+    K(CH_TY, 0, 0, S), K(CH_TY, 0.3f, 0.02f, S), K(CH_TY, 1.3f, 0.02f, S), K(CH_TY, 1.7f, 0, S),
+    K(CHEST_X, 0, 0.10f, S), K(CHEST_X, 0.3f, 0.04f, S), K(CHEST_X, 1.3f, 0.04f, S), K(CHEST_X, 1.7f, 0.10f, S),
+    K(HEAD_X, 0, 0.05f, S), K(HEAD_X, 0.3f, -0.05f, S), K(HEAD_X, 1.3f, -0.05f, S), K(HEAD_X, 1.7f, 0.05f, S),
+    K(EARL_Z, 0, 0.3f, S), K(EARL_Z, 0.3f, 0.55f, S), K(EARL_Z, 1.7f, 0.3f, S),
+    K(EARR_Z, 0, -0.3f, S), K(EARR_Z, 0.3f, -0.55f, S), K(EARR_Z, 1.7f, -0.3f, S),
+    K(CH_GAZE_Y, 0, 0.1f, S), K(CH_GAZE_Y, 0.3f, 0.45f, S), K(CH_GAZE_Y, 1.3f, 0.45f, S), K(CH_GAZE_Y, 1.7f, 0.1f, S),
+    K(CH_MOUTH_KIND, 0, VIS_REST, H), K(CH_MOUTH_KIND, 0.5f, VIS_LICK, H), K(CH_MOUTH_KIND, 1.3f, VIS_REST, H),
+    K(CH_MOUTH, 0, 0, S), K(CH_MOUTH, 0.6f, 0.3f, S), K(CH_MOUTH, 1.2f, 0.3f, S), K(CH_MOUTH, 1.4f, 0, S),
+    K(CH_SMILE, 0, 0, S), K(CH_SMILE, 0.3f, 0.6f, S), K(CH_SMILE, 1.7f, 0.3f, S),
+    K(CH_DROOL, 0, 0, S), K(CH_DROOL, 0.8f, 0.3f, S), K(CH_DROOL, 1.7f, 0, S),
+};
+CLIP(act_cue_food, "cue-food", 1.7f, 0);
+
+static const ch_key_t act_cue_wow_keys[] = {                /* "真的? 好大!": a small lean back, brows up, "o" */
+    K(CHEST_X, 0, 0.10f, S), K(CHEST_X, 0.25f, 0.02f, N), K(CHEST_X, 1.0f, 0.02f, S), K(CHEST_X, 1.4f, 0.10f, S),
+    K(HEAD_X, 0, 0.05f, S), K(HEAD_X, 0.25f, -0.06f, N), K(HEAD_X, 1.0f, -0.06f, S), K(HEAD_X, 1.4f, 0.05f, S),
+    K(EARL_Z, 0, 0.3f, S), K(EARL_Z, 0.25f, 0.55f, S), K(EARL_Z, 1.4f, 0.3f, S),
+    K(EARR_Z, 0, -0.3f, S), K(EARR_Z, 0.25f, -0.55f, S), K(EARR_Z, 1.4f, -0.3f, S),
+    K(CH_BROW_UP, 0, 0, S), K(CH_BROW_UP, 0.25f, 0.8f, S), K(CH_BROW_UP, 1.1f, 0.8f, S), K(CH_BROW_UP, 1.4f, 0, S),
+    K(CH_WIDE, 0, 0, S), K(CH_WIDE, 0.25f, 0.15f, S), K(CH_WIDE, 1.4f, 0, S),
+    K(CH_MOUTH_KIND, 0, VIS_O, H), K(CH_MOUTH_KIND, 1.1f, VIS_REST, H),
+    K(CH_MOUTH, 0, 0, S), K(CH_MOUTH, 0.25f, 0.25f, S), K(CH_MOUTH, 1.0f, 0.25f, S), K(CH_MOUTH, 1.2f, 0, S),
+};
+CLIP(act_cue_wow, "cue-wow", 1.4f, 0);
+
+static const ch_key_t act_cue_question_keys[] = {           /* "为什么?": head tilts the other way, one brow up */
+    K(HEAD_Z, 0, 0.22f, S), K(HEAD_Z, 0.5f, -0.16f, S), K(HEAD_Z, 1.3f, -0.16f, S), K(HEAD_Z, 1.7f, 0.22f, S),
+    K(HEAD_Y, 0, 0, S), K(HEAD_Y, 0.5f, 0.08f, S), K(HEAD_Y, 1.3f, 0.08f, S), K(HEAD_Y, 1.7f, 0, S),
+    K(CHEST_X, 0, 0.10f, S), K(CHEST_X, 0.5f, 0.14f, S), K(CHEST_X, 1.7f, 0.10f, S),
+    K(CH_BROW_L, 0, 0, S), K(CH_BROW_L, 0.5f, -0.35f, S), K(CH_BROW_L, 1.3f, -0.35f, S), K(CH_BROW_L, 1.7f, 0, S),
+    K(CH_BROW_R, 0, 0, S), K(CH_BROW_R, 0.5f, 0.2f, S), K(CH_BROW_R, 1.3f, 0.2f, S), K(CH_BROW_R, 1.7f, 0, S),
+    K(CH_GAZE_Y, 0, 0.1f, S), K(CH_GAZE_Y, 0.5f, 0.25f, S), K(CH_GAZE_Y, 1.7f, 0.1f, S),
+};
+CLIP(act_cue_question, "cue-question", 1.7f, 0);
+
+static const ch_key_t act_cup_ear_keys[] = {                /* the voice is soft: a hand behind the ear, leans in */
+    K(UAR_Z, 0, -0.10f, S), K(UAR_Z, 0.5f, -2.35f, S), K(UAR_Z, 2.1f, -2.35f, S), K(UAR_Z, 2.6f, -0.10f, S),
+    K(FAR_X, 0, -0.5f, S), K(FAR_X, 0.5f, -1.6f, S), K(FAR_X, 2.1f, -1.6f, S), K(FAR_X, 2.6f, -0.5f, S),
+    K(FAR_Z, 0, 0, S), K(FAR_Z, 0.5f, 0.15f, S), K(FAR_Z, 2.1f, 0.15f, S), K(FAR_Z, 2.6f, 0, S),
+    K(HEAD_Y, 0, 0, S), K(HEAD_Y, 0.5f, -0.25f, S), K(HEAD_Y, 2.1f, -0.25f, S), K(HEAD_Y, 2.6f, 0, S),
+    K(HEAD_Z, 0, 0.22f, S), K(HEAD_Z, 0.5f, -0.05f, S), K(HEAD_Z, 2.1f, -0.05f, S), K(HEAD_Z, 2.6f, 0.22f, S),
+    K(CHEST_X, 0, 0.10f, S), K(CHEST_X, 0.5f, 0.17f, S), K(CHEST_X, 2.1f, 0.17f, S), K(CHEST_X, 2.6f, 0.10f, S),
+    K(CH_BROW_UP, 0, 0, S), K(CH_BROW_UP, 0.5f, 0.4f, S), K(CH_BROW_UP, 2.1f, 0.4f, S), K(CH_BROW_UP, 2.6f, 0, S),
+};
+CLIP(act_cup_ear, "cup-ear", 2.6f, 0);
+
+static const ch_key_t act_surprise_small_keys[] = {         /* a start without the jump (in a conversation) */
+    K(CHEST_X, 0, 0, S), K(CHEST_X, 0.15f, -0.08f, N), K(CHEST_X, 0.8f, -0.05f, S), K(CHEST_X, 1.2f, 0, S),
+    K(HEAD_X, 0, 0, S), K(HEAD_X, 0.15f, -0.08f, N), K(HEAD_X, 0.8f, -0.05f, S), K(HEAD_X, 1.2f, 0, S),
+    K(CH_SY, 0, 1, S), K(CH_SY, 0.15f, 1.03f, N), K(CH_SY, 0.5f, 1, S),
+    K(UAL_Z, 0, 0.08f, S), K(UAL_Z, 0.15f, 0.35f, N), K(UAL_Z, 0.9f, 0.3f, S), K(UAL_Z, 1.2f, 0.08f, S),
+    K(UAR_Z, 0, -0.08f, S), K(UAR_Z, 0.15f, -0.35f, N), K(UAR_Z, 0.9f, -0.3f, S), K(UAR_Z, 1.2f, -0.08f, S),
+    K(EARL_Z, 0, 0, S), K(EARL_Z, 0.15f, 0.6f, N), K(EARL_Z, 1.2f, 0, S),
+    K(EARR_Z, 0, 0, S), K(EARR_Z, 0.15f, -0.6f, N), K(EARR_Z, 1.2f, 0, S),
+    K(CH_BROW_UP, 0, 0, S), K(CH_BROW_UP, 0.15f, 1, N), K(CH_BROW_UP, 0.9f, 0.6f, S), K(CH_BROW_UP, 1.2f, 0, S),
+    K(CH_WIDE, 0, 0, S), K(CH_WIDE, 0.15f, 0.6f, N), K(CH_WIDE, 0.8f, 0.3f, S), K(CH_WIDE, 1.2f, 0, S),
+};
+CLIP(act_surprise_small, "surprise-small", 1.2f, 0);
+
+/* ---- a cake falls from the sky (the board's button): catch, excited, three bites, licks his lips ----
+ *   0.00-0.85  falls (CH_CAKE 0 -> 1); he looks up, eyes wide, "oh!", arms up
+ *   0.85-2.30  caught: squash, hop, big grin, sparkly eyes (the agent talks here)
+ *   2.30-2.70  to the mouth (CH_CAKE 1 -> 2)
+ *   2.80-4.70  three bites (CH_CAKE_SIZE 1 -> 0), chewing, happy ^ ^ eyes
+ *   4.70-5.60  licks his lips, a heart */
+static const ch_key_t act_cake_keys[] = {
+    K(CH_CAKE, 0, 0, L), K(CH_CAKE, 0.85f, 1, L), K(CH_CAKE, 1.0f, 0.93f, N), K(CH_CAKE, 1.15f, 1, P),
+    K(CH_CAKE, 2.3f, 1, S), K(CH_CAKE, 2.7f, 2, S), K(CH_CAKE, 5.6f, 2, H),
+    K(CH_CAKE_SIZE, 0, 1, H), K(CH_CAKE_SIZE, 2.9f, 1, H), K(CH_CAKE_SIZE, 3.0f, 0.7f, N),
+    K(CH_CAKE_SIZE, 3.55f, 0.7f, H), K(CH_CAKE_SIZE, 3.65f, 0.42f, N), K(CH_CAKE_SIZE, 4.2f, 0.42f, H), K(CH_CAKE_SIZE, 4.45f, 0.05f, S),   /* the last bite: a gulp */
+    K(CH_CAKE_SIZE, 5.1f, 0.05f, H), K(CH_CAKE_SIZE, 5.5f, 0, S),          /* the empty plate: put away */
+    /* looks up at it, follows it down into his hands */
+    K(HEAD_X, 0, 0, S), K(HEAD_X, 0.2f, -0.28f, N), K(HEAD_X, 0.85f, 0.12f, S), K(HEAD_X, 1.2f, 0, P),
+    K(HEAD_X, 2.3f, 0, S), K(HEAD_X, 2.7f, -0.04f, S), K(HEAD_X, 4.7f, -0.04f, S), K(HEAD_X, 5.6f, 0, S),
+    K(CH_GAZE_Y, 0, 0, S), K(CH_GAZE_Y, 0.2f, 0.9f, N), K(CH_GAZE_Y, 0.85f, -0.6f, S), K(CH_GAZE_Y, 1.3f, 0, S),
+    K(CH_WIDE, 0, 0, N), K(CH_WIDE, 0.12f, 1, N), K(CH_WIDE, 2.2f, 1, S), K(CH_WIDE, 2.5f, 0, S),
+    K(CH_BROW_UP, 0, 0, N), K(CH_BROW_UP, 0.12f, 1, N), K(CH_BROW_UP, 2.2f, 0.8f, S), K(CH_BROW_UP, 2.5f, 0, S),
+    K(EARL_Z, 0, 0, N), K(EARL_Z, 0.15f, 0.6f, N), K(EARL_Z, 2.3f, 0.45f, S), K(EARL_Z, 2.8f, 0.2f, S),
+    K(EARR_Z, 0, 0, N), K(EARR_Z, 0.15f, -0.6f, N), K(EARR_Z, 2.3f, -0.45f, S), K(EARR_Z, 2.8f, -0.2f, S),
+    /* arms up to catch it, hold it, bring it to the mouth */
+    /* (his arms are short: holding = palms at the plate's rim, x +-0.2, found with sim_hands();
+     *  chest: palms at y 0.45; mouth: y 0.60 (as high as they go). The cake and its plate follow the palms.) */
+    K(UAL_Z, 0, 0.1f, S), K(UAL_Z, 0.45f, 1.6f, A), K(UAL_Z, 0.85f, 0, S), K(UAL_Z, 2.3f, 0, S), K(UAL_Z, 2.7f, 0.24f, S), K(UAL_Z, 4.7f, 0.24f, S), K(UAL_Z, 5.6f, 0.1f, S),
+    K(UAR_Z, 0, -0.1f, S), K(UAR_Z, 0.45f, -1.6f, A), K(UAR_Z, 0.85f, 0, S), K(UAR_Z, 2.3f, 0, S), K(UAR_Z, 2.7f, -0.24f, S), K(UAR_Z, 4.7f, -0.24f, S), K(UAR_Z, 5.6f, -0.1f, S),
+    K(UAL_X, 0, 0, S), K(UAL_X, 0.45f, -0.3f, S), K(UAL_X, 0.85f, -1.0f, S), K(UAL_X, 2.3f, -1.0f, S), K(UAL_X, 2.7f, -1.6f, S), K(UAL_X, 4.7f, -1.6f, S), K(UAL_X, 5.6f, 0, S),
+    K(UAR_X, 0, 0, S), K(UAR_X, 0.45f, -0.3f, S), K(UAR_X, 0.85f, -1.0f, S), K(UAR_X, 2.3f, -1.0f, S), K(UAR_X, 2.7f, -1.6f, S), K(UAR_X, 4.7f, -1.6f, S), K(UAR_X, 5.6f, 0, S),
+    K(UAL_Y, 0, 0, S), K(UAL_Y, 0.45f, 0, S), K(UAL_Y, 0.85f, -1.2f, S), K(UAL_Y, 2.3f, -1.2f, S), K(UAL_Y, 2.7f, -1.2f, S), K(UAL_Y, 4.7f, -1.2f, S), K(UAL_Y, 5.6f, 0, S),
+    K(UAR_Y, 0, 0, S), K(UAR_Y, 0.45f, 0, S), K(UAR_Y, 0.85f, 1.2f, S), K(UAR_Y, 2.3f, 1.2f, S), K(UAR_Y, 2.7f, 1.2f, S), K(UAR_Y, 4.7f, 1.2f, S), K(UAR_Y, 5.6f, 0, S),
+    K(FAL_X, 0, 0, S), K(FAL_X, 0.45f, -1.5f, S), K(FAL_X, 0.85f, 0, S), K(FAL_X, 2.3f, 0, S), K(FAL_X, 2.7f, -0.98f, S), K(FAL_X, 4.7f, -0.98f, S), K(FAL_X, 5.6f, 0, S),
+    K(FAR_X, 0, 0, S), K(FAR_X, 0.45f, -1.5f, S), K(FAR_X, 0.85f, 0, S), K(FAR_X, 2.3f, 0, S), K(FAR_X, 2.7f, -0.98f, S), K(FAR_X, 4.7f, -0.98f, S), K(FAR_X, 5.6f, 0, S),
+    /* the catch: a squash, then an excited hop */
+    K(CH_SY, 0, 1, S), K(CH_SY, 0.85f, 1, S), K(CH_SY, 0.95f, 0.93f, N), K(CH_SY, 1.15f, 1.05f, N), K(CH_SY, 1.4f, 1, P),
+    K(CH_TY, 0, 0, H), K(CH_TY, 1.1f, 0, H), K(CH_TY, 1.3f, 0.07f, N), K(CH_TY, 1.5f, 0, N), K(CH_TY, 1.7f, 0.05f, N), K(CH_TY, 1.9f, 0, N),
+    /* face: "oh!" while it falls, a grin when caught, chewing, licking */
+    K(CH_MOUTH, 0, 0, N), K(CH_MOUTH, 0.15f, 0.5f, N), K(CH_MOUTH, 0.85f, 0.5f, S), K(CH_MOUTH, 1.0f, 0, S),
+    K(CH_MOUTH, 2.8f, 0, S), K(CH_MOUTH, 3.05f, 0.5f, N), K(CH_MOUTH, 3.25f, 0.15f, S), K(CH_MOUTH, 3.4f, 0.45f, S), K(CH_MOUTH, 3.7f, 0.5f, N),
+    K(CH_MOUTH, 3.9f, 0.15f, S), K(CH_MOUTH, 4.05f, 0.45f, S), K(CH_MOUTH, 4.35f, 0.5f, N), K(CH_MOUTH, 4.55f, 0.15f, S), K(CH_MOUTH, 4.7f, 0, S),
+    K(CH_MOUTH, 4.8f, 0.3f, S), K(CH_MOUTH, 5.4f, 0.3f, S), K(CH_MOUTH, 5.6f, 0, S),
+    K(CH_MOUTH_KIND, 0, VIS_O, H), K(CH_MOUTH_KIND, 1.0f, VIS_REST, H), K(CH_MOUTH_KIND, 2.8f, VIS_CHEW, H), K(CH_MOUTH_KIND, 4.75f, VIS_LICK, H), K(CH_MOUTH_KIND, 5.5f, VIS_REST, H),
+    K(CH_MOUTH_PIC, 0, -1, H), K(CH_MOUTH_PIC, 0.9f, FACE_MOUTH_GRIN, H), K(CH_MOUTH_PIC, 1.5f, -1, H),
+    K(CH_EYE_PIC, 0, -1, H), K(CH_EYE_PIC, 2.85f, FACE_EYE_HAPPY, H), K(CH_EYE_PIC, 4.75f, -1, H),
+    K(CH_SMILE, 0, 0, S), K(CH_SMILE, 0.9f, 1, N), K(CH_SMILE, 5.6f, 0.6f, S),
+    K(CH_DROOL, 0, 0, S), K(CH_DROOL, 0.5f, 0.7f, S), K(CH_DROOL, 1.6f, 0, S),
+    K(CH_OVERLAY, 0, OV_EXCLAIM, H), K(CH_OVERLAY, 0.9f, OV_NONE, H), K(CH_OVERLAY, 4.8f, OV_HEART, H), K(CH_OVERLAY, 5.6f, OV_NONE, H),
+};
+CLIP(act_cake, "cake", 5.6f, 0);
+
 /* ------------------------------------------------------------------ lookup */
 
 const ch_clip_t *ch_clip_base(int state, int emotion)
@@ -554,8 +748,6 @@ const ch_clip_t *ch_clip_base(int state, int emotion)
     switch (state) {
     case ST_LISTEN: return &base_listen;
     case ST_THINK:  return &base_think;
-    case ST_SLEEP:  return &base_sleep;
-    case ST_HAPPY:  return &base_happy;
     case ST_TALK:
         switch (emotion) {
         case EMO_HAPPY:   return &base_talk_happy;
@@ -599,6 +791,19 @@ const ch_clip_t *ch_clip_action(int action)
     case ACT_JUMP:         return &act_jump;
     case ACT_CRY:          return &act_cry;
     case ACT_CHEER:        return &act_cheer;
+    case ACT_FIST:         return &act_fist;
+    case ACT_PLEAD:        return &act_plead;
+    case ACT_CHIN:         return &act_chin;
+    case ACT_CAKE:         return &act_cake;
+    case ACT_CUE_HAPPY:    return &act_cue_happy;
+    case ACT_CUE_FUNNY:    return &act_cue_funny;
+    case ACT_CUE_SAD:      return &act_cue_sad;
+    case ACT_CUE_SCARY:    return &act_cue_scary;
+    case ACT_CUE_FOOD:     return &act_cue_food;
+    case ACT_CUE_WOW:      return &act_cue_wow;
+    case ACT_CUE_QUESTION: return &act_cue_question;
+    case ACT_CUP_EAR:      return &act_cup_ear;
+    case ACT_SURPRISE_SMALL: return &act_surprise_small;
     default:               return NULL;
     }
 }

@@ -32,28 +32,37 @@ void setup()
         sheep_set_tap_handler(phone_link_send_tap);     // a tap on the sheep: "listen to me"
         rootmaker_display_unlock();
     }
-    // WiFi and the voice chip start when 开始 is pressed (loop), not at power-on.
+    // WiFi (the phone link) and the voice chip start right after power-on (loop): the board joins the
+    // hotspot by itself and waits on the home page until 开始 (board) or "Start Lan Yangyang" (app).
 }
 
 void loop()
 {
-    // Physical button: wakes the screen when it is off; on the home page it works like 开始.
+    // Physical button (BOOT, GPIO 0): on the home page it works like 开始;
+    // with the sheep on screen a short press drops a cake from the sky for him.
     Button_event_t ev = board.rootmaker.btn.update();
-    if (ev != BTN_EVENT_NONE && (launcher_sleeping() || launcher_on_home())) {
+    if (ev != BTN_EVENT_NONE && launcher_on_home()) {
         if (rootmaker_display_lock(50)) {
-            if (launcher_sleeping()) launcher_wake();
-            else launcher_start();
+            launcher_start();
+            rootmaker_display_unlock();
+        }
+    } else if (ev == BTN_EVENT_SHORT_PRESS && launcher_on_sheep()) {
+        if (rootmaker_display_lock(50)) {
+            Serial.println("[main] button: cake!");
+            sheep_cake();
             rootmaker_display_unlock();
         }
     }
 
-    // 开始 pressed: start everything once (outside the LVGL lock: WiFi and UART setup take a while)
+    // Start the phone link and the voice once, at power-on (outside the LVGL lock: WiFi and UART setup
+    // take a while). 开始 on the board, or "Start Lan Yangyang" in the app ({"show":1}), opens the sheep.
     static bool started = false;
-    if (!started && launcher_take_start()) {
+    if (!started) {
         started = true;
         Serial.println("[main] start: phone link + voice");
         phone_link_start();                             // the phone app: the agent's ears and voice
         voice_start();                                  // the sheep's own microphone and speaker (Yoke Voice)
     }
+    launcher_take_start();                              // (开始 pressed: nothing more to start)
     delay(20);
 }

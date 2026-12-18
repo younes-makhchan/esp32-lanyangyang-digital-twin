@@ -36,10 +36,22 @@ enum {
     CH_GAZE_X, CH_GAZE_Y,               /* where the eyes look, -1..1 (x: + = his left, y: + = up) */
     CH_BLUSH, CH_TEAR, CH_SWEAT, CH_BUBBLE, CH_DROOL,   /* 0..1 */
     CH_TREMBLE,                         /* shaking 0..1 (fear, cold, anger) */
+    CH_CAKE,                            /* where the cake is: 0 above the screen, 1 in his hands, 2 at his mouth */
+    CH_CAKE_SIZE,                       /* how much cake is left: 0 = none (hidden) .. 1 = whole */
     CH_MOUTH_KIND,                      /* a ch_viseme_t, held (no interpolation) */
     CH_OVERLAY,                         /* a ch_overlay_t, held */
+    CH_EYE_PIC, CH_BROW_PIC, CH_MOUTH_PIC,  /* face pictures (FACE_* below), held; -1 = the expression decides */
     CH_COUNT
 };
+
+/** Channels that jump instead of blending (kinds, pictures). */
+#define CH_HELD(ch) ((ch) == CH_MOUTH_KIND || (ch) == CH_OVERLAY || (ch) == CH_EYE_PIC || (ch) == CH_BROW_PIC || (ch) == CH_MOUTH_PIC)
+
+/** The face pictures painted on the model (scripts/glb_to_model.py EYE_/BROW_/MOUTH_VARIANTS, same order). */
+enum { FACE_EYE_OPEN, FACE_EYE_HALF, FACE_EYE_CLOSED, FACE_EYE_HAPPY, FACE_EYE_DOT, FACE_EYE_SQUEEZE, FACE_EYE_RING };
+enum { FACE_BROW_NORMAL, FACE_BROW_ANGRY, FACE_BROW_WORRIED, FACE_BROW_UP, FACE_BROW_ONE };
+enum { FACE_MOUTH_CLOSED, FACE_MOUTH_HALF, FACE_MOUTH_OPEN, FACE_MOUTH_O, FACE_MOUTH_SMILE, FACE_MOUTH_GRIN,
+       FACE_MOUTH_TEETH, FACE_MOUTH_SCREAM, FACE_MOUTH_WAVY, FACE_MOUTH_FROWN, FACE_MOUTH_POUT, FACE_MOUTH_FLAT };
 
 /** Mouth shapes on top of "how open" (CH_MOUTH). */
 typedef enum {

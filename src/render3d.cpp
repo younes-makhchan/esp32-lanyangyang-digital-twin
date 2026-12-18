@@ -29,7 +29,9 @@ typedef struct {
 
 /* Model-space vertex, skinned to up to two bones (b0 with weight w/255, b1 with the rest). */
 typedef struct { float p[3]; float n[3]; uint16_t u, v; uint8_t b0, b1, w; } mvert_t;
-typedef struct { uint16_t a, b, c; uint8_t mat; uint8_t outline; } tri_t;
+typedef struct { uint16_t a, b, c; uint8_t mat; uint8_t outline; uint8_t inside; } tri_t;   /* inside: material of the back face, NO_INSIDE = not drawn */
+#define NO_INSIDE 0xFF
+#define TRI_HIDDEN 0x80             /* in tri_t.outline: the triangle is not drawn (a bite taken out of the cake) */
 typedef struct { float x, y; int32_t z, i, u, v; float vx, vy, vz; } sv_t;   /* screen vertex + view position */
 
 static int s_w, s_h;
@@ -44,7 +46,9 @@ static uint16_t s_ramp[MAX_MATS][RAMP_N];
 static int      s_nmats;
 static uint16_t s_outline_ramp[RAMP_N];
 static float    s_outline_px;
-static uint16_t s_shade[SHADE_N];   /* light level -> multiplier, 256 = 1.0 */
+static r3d_box_t s_box;           /* this frame's screen box (r3d_transform) */
+static uint16_t s_edge_col = 0;   /* ink line colour (RGB565), 0 = no ink lines */
+static uint16_t s_shade[3][SHADE_N];   /* light level -> multiplier per channel (r, g, b), 256 = 1.0 */
 
 static const uint16_t *s_tex = NULL;
 static int s_tex_log2 = 8;
@@ -101,11 +105,7 @@ bool r3d_init(int max_verts, int max_tris, int screen_w, int screen_h)
     s_nv = s_nt = s_nbones = s_nmats = 0;
     r3d_outline_color(0x2A1D17);
 
-    /* Smooth light for textured models: soft shadow side, a little brighter than the texture in full light. */
-    for (int k = 0; k < SHADE_N; k++) {
-        float t = (k + 0.5f) / SHADE_N;
-        s_shade[k] = (uint16_t)(256.0f * (0.58f + 0.52f * powf(t, 1.4f)));
-    }
+    r3d_toon(true);
     return s_mv && s_tri && s_sv && s_ov;
 }
 
@@ -137,6 +137,14 @@ void r3d_bone_translate(int bone, float tx, float ty, float tz)
 }
 
 int r3d_bone_count(void) { return s_nbones; }
+
+void r3d_bone_apply(int bone, const float p[3], float out[3])
+{
+    if (bone < 0 || bone >= s_nbones) { out[0] = p[0]; out[1] = p[1]; out[2] = p[2]; return; }
+    const bone_t &B = s_bones[bone];            /* posed = world * (p - pivot), as the skinning does */
+    const float q[3] = { p[0] - B.pivot[0], p[1] - B.pivot[1], p[2] - B.pivot[2] };
+    for (int i = 0; i < 3; i++) out[i] = B.world.m[i][0] * q[0] + B.world.m[i][1] * q[1] + B.world.m[i][2] * q[2] + B.world.t[i];
+}
 
 /** Cartoon ramp: shadow / mid / light bands with a short blend between them. */
 static void make_ramp(uint32_t rgb, bool lit, uint16_t *ramp)
@@ -222,6 +230,7 @@ void r3d_ellipsoid(int bone, int mat, const float c[3], const float r[3], const 
                 t.a = (uint16_t)q[k][0];
                 t.mat = (uint8_t)mat;
                 t.outline = outline;
+                t.inside = NO_INSIDE;
                 if (nsum >= 0) { t.b = (uint16_t)q[k][1]; t.c = (uint16_t)q[k][2]; }   /* winding = outward normal */
                 else           { t.b = (uint16_t)q[k][2]; t.c = (uint16_t)q[k][1]; }
             }
@@ -259,8 +268,72 @@ bool r3d_mesh(const float (*pos)[3], const int8_t (*nrm)[3], const uint16_t (*uv
         T.c = (uint16_t)(base + tri[t][2]);
         T.mat = MAT_TEX;
         T.outline = outline;
+        T.inside = NO_INSIDE;
     }
     return true;
+}
+
+int r3d_flat_mesh(int bone, const float (*pos)[3], const int8_t (*nrm)[3], int nv,
+                  const uint16_t (*tri)[3], int nt, const uint8_t *col, const int *mats, bool outline)
+{
+    if (s_nv + nv > s_maxv || s_nt + nt > s_maxt) {
+        R3D_LOG("[r3d] flat mesh does not fit (%d+%d verts, %d+%d tris)\n", s_nv, nv, s_nt, nt);
+        return -1;
+    }
+    const int base = s_nv, first = s_nt;
+    for (int i = 0; i < nv; i++) {
+        mvert_t &v = s_mv[s_nv++];
+        for (int k = 0; k < 3; k++) { v.p[k] = pos[i][k]; v.n[k] = nrm[i][k] / 127.0f; }
+        v.u = v.v = 0;
+        v.b0 = v.b1 = (uint8_t)bone;
+        v.w = 255;
+    }
+    for (int t = 0; t < nt; t++) {
+        tri_t &T = s_tri[s_nt++];
+        T.a = (uint16_t)(base + tri[t][0]);
+        T.b = (uint16_t)(base + tri[t][1]);
+        T.c = (uint16_t)(base + tri[t][2]);
+        T.mat = (uint8_t)mats[col[t]];
+        T.outline = outline;
+        T.inside = NO_INSIDE;
+    }
+    return first;
+}
+
+void r3d_tri_hide(int t, bool hidden)
+{
+    if (t < 0 || t >= s_nt) return;
+    if (hidden) s_tri[t].outline |= TRI_HIDDEN; else s_tri[t].outline &= (uint8_t)~TRI_HIDDEN;
+}
+
+void r3d_tri_inside(int t, int mat)
+{
+    if (t < 0 || t >= s_nt) return;
+    if (mat < 0) s_tri[t].inside = NO_INSIDE;                  /* -1: the back face is not drawn again */
+    else if (mat < s_nmats) s_tri[t].inside = (uint8_t)mat;
+}
+
+void r3d_toon(bool on)
+{
+    for (int k = 0; k < SHADE_N; k++) {
+        float t = (k + 0.5f) / SHADE_N, f, r, g, b;
+        if (!on) {                       /* the old smooth light */
+            f = 0.58f + 0.52f * powf(t, 1.4f);
+            r = g = b = f;
+        } else {
+            /* the soft light that gives the wool its puffy volume (hard cel bands flattened it), with
+             * the painted cartoon's colour: shadows lean cool blue-grey, the light stays neutral, so
+             * his wool stays white */
+            f = 0.58f + 0.52f * powf(t, 1.4f);
+            const float cool = t < 0.6f ? (0.6f - t) / 0.6f : 0;
+            r = f * (1 - 0.05f * cool);
+            g = f * (1 - 0.02f * cool);
+            b = f * (1 + 0.06f * cool);
+        }
+        s_shade[0][k] = (uint16_t)(256.0f * r);
+        s_shade[1][k] = (uint16_t)(256.0f * g);
+        s_shade[2][k] = (uint16_t)(256.0f * b);
+    }
 }
 
 int r3d_vert_count(void) { return s_nv; }
@@ -283,7 +356,7 @@ static void project(float vx, float vy, float vz, float focal, sv_t *o, r3d_box_
     if (iy > box->y2) box->y2 = iy;
 }
 
-void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
+void r3d_bones_update(void)
 {
     /* bones: world = parent * T(pivot - parent pivot) * R * S */
     for (int b = 0; b < s_nbones; b++) {
@@ -300,6 +373,30 @@ void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
         if (B.parent >= 0) xf_mul(&s_bones[B.parent].world, &local, &B.world);
         else               B.world = local;
     }
+}
+
+void r3d_bones_update_range(int first, int last)
+{
+    for (int b = first; b <= last && b < s_nbones; b++) {
+        if (b < 0) continue;
+        bone_t &B = s_bones[b];
+        xf_t local;
+        float R[3][3];
+        rot_xyz(B.rx, B.ry, B.rz, R);
+        const float s[3] = { B.sx, B.sy, B.sz };
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) local.m[i][j] = R[i][j] * s[j];
+        const float *pp = B.parent >= 0 ? s_bones[B.parent].pivot : NULL;
+        const float off[3] = { B.tx, B.ty, B.tz };
+        for (int i = 0; i < 3; i++) local.t[i] = B.pivot[i] - (pp ? pp[i] : 0) + off[i];
+        if (B.parent >= 0) xf_mul(&s_bones[B.parent].world, &local, &B.world);
+        else               B.world = local;
+    }
+}
+
+void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
+{
+    r3d_bones_update();
 
     /* camera: V = T(0,0,dist) * Rx(pitch) * Ry(yaw) * T(-target) */
     xf_t view;
@@ -328,7 +425,7 @@ void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
     box->x1 = s_w; box->y1 = s_h; box->x2 = -1; box->y2 = -1;
     s_outline_px = cam->outline_px;
     const float out_k = cam->outline_px / cam->focal;     /* view units per pixel, per unit of depth */
-    const int tex_shift = 16 - s_tex_log2;                /* uv 0..65535 -> texel << 16 */
+    const int tex_shift = s_tex_log2;                     /* uv 0..65535 (16 bits) -> texel << 16: x size / 2^16 x 2^16 */
 
     for (int v = 0; v < s_nv; v++) {
         const mvert_t &M = s_mv[v];
@@ -375,6 +472,7 @@ void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
         if (box->x2 > s_w - 1) box->x2 = s_w - 1;
         if (box->y2 > s_h - 1) box->y2 = s_h - 1;
     }
+    s_box = *box;
 }
 
 /* ----------------------------------------------------------------- raster */
@@ -477,12 +575,17 @@ static void raster_tri(const sv_t *v0, const sv_t *v1, const sv_t *v2, const uin
                 if (zz > 65535) zz = 65535;
                 if (zz > (int32_t)zr[x]) {
                     zr[x] = (uint16_t)zz;
-                    uint32_t t = tex[(((v >> 16) & tmask) << tl) | ((u >> 16) & tmask)];
+                    /* clamp, never wrap: a pixel at a triangle's edge can land a hair outside its uv
+                     * piece; wrapping sent it to the far side of the texture (a speck of a random colour) */
+                    int tu = u >> 16, tv = v >> 16;
+                    tu = tu < 0 ? 0 : (tu > tmask ? tmask : tu);
+                    tv = tv < 0 ? 0 : (tv > tmask ? tmask : tv);
+                    uint32_t t = tex[(tv << tl) | tu];
                     int k = in >> 18;
                     if (k < 0) k = 0;
                     else if (k >= SHADE_N) k = SHADE_N - 1;
-                    uint32_t f = s_shade[k];
-                    uint32_t r = ((t >> 11) * f) >> 8, g = (((t >> 5) & 63) * f) >> 8, bl = ((t & 31) * f) >> 8;
+                    uint32_t r = ((t >> 11) * s_shade[0][k]) >> 8, g = (((t >> 5) & 63) * s_shade[1][k]) >> 8,
+                             bl = ((t & 31) * s_shade[2][k]) >> 8;
                     if (r > 31) r = 31;
                     if (g > 63) g = 63;
                     if (bl > 31) bl = 31;
@@ -508,17 +611,46 @@ static inline bool front_facing(const sv_t *a, const sv_t *b, const sv_t *c)
     return nx * a->vx + ny * a->vy + nz * a->vz < 0;
 }
 
+void r3d_ink(uint32_t rgb, bool on)
+{
+    s_edge_col = on ? rgb565((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF) : 0;
+}
+
+/** Ink lines, like the cartoon's: a pixel whose neighbour (right, left, below, above) is clearly
+ *  farther away, or the background, is on an edge (his silhouette, an arm over the body, the head over
+ *  the body). One pass over the depth buffer in his box: much cheaper than an inverted hull. */
+static void ink_edges(void)
+{
+    if (!s_edge_col || s_box.x2 < s_box.x1) return;
+    const int x1 = s_box.x1, x2 = s_box.x2, y1 = s_box.y1, y2 = s_box.y2;
+    for (int y = y1; y <= y2; y++) {
+        const uint16_t *z = s_zb + y * s_w;
+        uint16_t *row = s_px + y * s_w;
+        for (int x = x1; x <= x2; x++) {
+            const int zc = z[x];
+            if (!zc) continue;
+            const int far = zc - (zc >> 5) - 2;               /* 3 % farther: another surface behind */
+            if ((x > 0 && z[x - 1] < far) || (x < s_w - 1 && z[x + 1] < far) ||
+                (y > 0 && z[x - s_w] < far) || (y < s_h - 1 && z[x + s_w] < far))
+                row[x] = s_edge_col;
+        }
+    }
+}
+
 void r3d_raster(uint16_t *px, uint16_t *zb)
 {
     s_px = px;
     s_zb = zb;
     for (int t = 0; t < s_nt; t++) {
         const tri_t &T = s_tri[t];
+        if (T.outline & TRI_HIDDEN) continue;
         const sv_t *a = &s_sv[T.a], *b = &s_sv[T.b], *c = &s_sv[T.c];
         if (front_facing(a, b, c)) raster_tri(a, b, c, T.mat == MAT_TEX ? NULL : s_ramp[T.mat]);
-        if (T.outline && s_outline_px > 0) {
+        else if (T.inside != NO_INSIDE) raster_tri(a, b, c, s_ramp[T.inside]);   /* seen through a hole */
+        if ((T.outline & 1) && s_outline_px > 0) {
             const sv_t *oa = &s_ov[T.a], *ob = &s_ov[T.b], *oc = &s_ov[T.c];
             if (!front_facing(oa, ob, oc)) raster_tri(oa, ob, oc, s_outline_ramp);   /* inverted hull */
         }
     }
+    ink_edges();
 }

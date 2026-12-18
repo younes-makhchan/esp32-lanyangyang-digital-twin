@@ -23,6 +23,7 @@ android {
         targetSdk 34
         versionCode 1
         versionName '0.1'
+        ndk { abiFilters 'arm64-v8a' }     // the speech recognizer's native code: the phone only
     }
 
     sourceSets {
@@ -44,6 +45,7 @@ android {
 
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'   // WebSocket to the ElevenLabs agent
+    implementation files('libs/sherpa-onnx-2.0.1.aar')    // FAST TURN: speech recognition on the phone (LocalEars)
     testImplementation 'junit:junit:4.13.2'
 }
 

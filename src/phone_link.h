@@ -5,7 +5,7 @@
  * The phone as the sheep's ears, brain and voice (app in sheep-app/).
  *
  * The RootMaker joins the phone's hotspot (WIFI_SSID / WIFI_PASSWORD in include/secrets.h)
- * and opens TCP to the phone, port 8080: the phone is the hotspot's gateway, or PHONE_HOST in
+ * and opens TCP to the phone, port 17380: the phone is the hotspot's gateway, or PHONE_HOST in
  * secrets.h. It reconnects by itself. One JSON object per line:
  *
  *   phone -> sheep: {"s":"idle|listen|think|talk|sleep|happy"}  state
@@ -39,5 +39,5 @@ IPAddress phone_link_ip(void);
 /** @brief true while the phone app is connected. */
 bool phone_link_connected(void);
 
-/** @brief Tell the phone the sheep was tapped (@p woke: the tap woke him). false when no phone is connected. */
-bool phone_link_send_tap(bool woke);
+/** @brief Tell the phone the sheep was tapped. false when no phone is connected. */
+bool phone_link_send_tap(void);

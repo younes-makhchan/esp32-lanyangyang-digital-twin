@@ -1,6 +1,7 @@
 #include "voice.h"
 
 #include <Arduino.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include <math.h>
 #include <string.h>
@@ -19,7 +20,7 @@
 #define VOICE_RX     36
 #define VOICE_BAUD   921600
 
-#define AUDIO_PORT   8081
+#define AUDIO_PORT   17381
 #define RING_BYTES   (256 * 1024)       /* 8 s of 16 kHz speech, in PSRAM */
 #define CHUNK        1024               /* bytes per write to the chip (32 ms) */
 #define MAX_PAYLOAD  4096
@@ -34,7 +35,7 @@ static volatile bool s_ready = false;
 /* requests from other tasks, done by the play task (the only one that talks to the chip) */
 static volatile bool s_mic_want = false;
 static volatile bool s_mic_change = false;
-static volatile int  s_vol_want = -1;
+static volatile int  s_vol_want = -1;              /* chip volume 1..7 to set (-1 = nothing new) */
 static volatile int32_t s_hushed = -1;       /* replies with an epoch <= this are dropped */
 static volatile bool s_hush_pending = false;
 static volatile bool s_recording = false;
@@ -110,6 +111,11 @@ static void on_audio(ci1302_audio_status_t st, uint8_t *data, uint32_t len)
 
 static void set_loud(float level)
 {
+    static float last = -1;
+    static uint32_t last_ms = 0;
+    if (level == 0 && last == 0 && millis() - last_ms < 100) return;   /* silence: 10x a second is enough */
+    last = level;
+    last_ms = millis();
     if (rootmaker_display_lock(20)) {
         sheep_loud(level);
         rootmaker_display_unlock();
@@ -160,7 +166,7 @@ static void play_task(void *arg)
     }
     char *ver = ci1302_get_version();
     log_i("[voice] chip ready, firmware %s", ver ? ver : "?");
-    ci1302_set_volume(7);
+    ci1302_set_volume((uint8_t)(voice_level_load() + 1));   /* the saved level (1..6) -> chip 2..7 */
     s_ready = true;
     uint8_t one = 1;
     post('H', &one, 1);
@@ -236,9 +242,10 @@ static void play_task(void *arg)
         if (selftest_t && millis() - selftest_t > 3000 && s_recording) voice_mic(false);
 #endif
         if (s_vol_want > 0) {
-            int p = s_vol_want;
+            int v = s_vol_want;
             s_vol_want = -1;
-            ci1302_set_volume((uint8_t)(1 + p * 6 / 100));
+            ci1302_set_volume((uint8_t)v);
+            log_i("[voice] volume: chip level %d", v);
         }
 
         /* 3. marks that the audio has reached */
@@ -458,5 +465,27 @@ void voice_volume(int percent)
 {
     if (percent < 1) percent = 1;
     if (percent > 100) percent = 100;
-    s_vol_want = percent;
+    s_vol_want = 1 + percent * 6 / 100;
+}
+
+/* The volume setting the app shows: 1..6 = chip 2..7 (chip 1 is almost silent). Saved in flash. */
+int voice_level_load(void)
+{
+    Preferences p;
+    int lvl = VOICE_LEVEL_MAX;
+    if (p.begin("sheep", true)) { lvl = p.getInt("vlvl", VOICE_LEVEL_MAX); p.end(); }
+    if (lvl < 1) lvl = 1;
+    if (lvl > VOICE_LEVEL_MAX) lvl = VOICE_LEVEL_MAX;
+    return lvl;
+}
+
+void voice_level(int level)
+{
+    if (level < 1) level = 1;
+    if (level > VOICE_LEVEL_MAX) level = VOICE_LEVEL_MAX;
+    s_vol_want = level + 1;
+    if (level != voice_level_load()) {
+        Preferences p;
+        if (p.begin("sheep", false)) { p.putInt("vlvl", level); p.end(); }
+    }
 }

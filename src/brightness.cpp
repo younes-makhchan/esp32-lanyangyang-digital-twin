@@ -36,8 +36,3 @@ void brightness_set(int pct, bool save)
         }
     }
 }
-
-void brightness_off(void)
-{
-    if (board.rootmaker.lcd) board.rootmaker.lcd->setBrightness(0);
-}
