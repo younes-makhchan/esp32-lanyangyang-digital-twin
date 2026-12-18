@@ -2,26 +2,26 @@
 #pragma once
 #include <stdint.h>
 
-#define SHEEP_MDL_VERTS 6350
-#define SHEEP_MDL_TRIS 7874
+#define SHEEP_MDL_VERTS 4980
+#define SHEEP_MDL_TRIS 5841
 #define SHEEP_MDL_BONES 32
 #define SHEEP_MDL_TEX 512
 #define SHEEP_MDL_RIG 1   /* arms freed from the wool, ears and jaw added */
 /* palms to fill the hands (Meshy curled them into rings): centre, radii, colour; 0 = L, 1 = R */
-#define SHEEP_MDL_PALM_X(i) ((i) == 0 ? 0.3325f : -0.3289f)
-#define SHEEP_MDL_PALM_RX(i) ((i) == 0 ? 0.0475f : 0.0555f)
-#define SHEEP_MDL_PALM_Y(i) ((i) == 0 ? 0.3877f : 0.4037f)
-#define SHEEP_MDL_PALM_RY(i) ((i) == 0 ? 0.0679f : 0.0793f)
-#define SHEEP_MDL_PALM_Z(i) ((i) == 0 ? 0.0716f : 0.0820f)
-#define SHEEP_MDL_PALM_RZ(i) ((i) == 0 ? 0.0679f : 0.0793f)
-#define SHEEP_MDL_PALM_RGB 0xFBBE9F
-#define SHEEP_MDL_CORE { 0.0004f, 0.4025f, 0.0866f, 0.2384f, 0.1152f, 0.2066f }  /* inside the body: x, y, z, rx, ry, rz */
+#define SHEEP_MDL_PALM_X(i) ((i) == 0 ? 0.3228f : -0.3294f)
+#define SHEEP_MDL_PALM_RX(i) ((i) == 0 ? 0.0526f : 0.0566f)
+#define SHEEP_MDL_PALM_Y(i) ((i) == 0 ? 0.3951f : 0.4038f)
+#define SHEEP_MDL_PALM_RY(i) ((i) == 0 ? 0.0751f : 0.0808f)
+#define SHEEP_MDL_PALM_Z(i) ((i) == 0 ? 0.0885f : 0.0807f)
+#define SHEEP_MDL_PALM_RZ(i) ((i) == 0 ? 0.0751f : 0.0808f)
+#define SHEEP_MDL_PALM_RGB 0xFCBE9F
+#define SHEEP_MDL_CORE { -0.0021f, 0.4000f, 0.0904f, 0.2352f, 0.1105f, 0.2025f }  /* inside the body: x, y, z, rx, ry, rz */
 /* wool plugs inside the body behind the holes the arm cut left in the wool: x, y, z, rx, ry, rz; colour (unlit) */
-#define SHEEP_MDL_PLUGS 4
-#define SHEEP_MDL_PLUG_DATA { { 0.1775f, 0.5622f, 0.0843f, 0.1000f, 0.1509f, 0.1442f }, { 0.1892f, 0.3965f, 0.0869f, 0.1000f, 0.0701f, 0.1022f }, { -0.1766f, 0.5587f, 0.0752f, 0.1000f, 0.1338f, 0.1329f }, { -0.1887f, 0.3811f, 0.0966f, 0.1000f, 0.0675f, 0.1211f } }
-#define SHEEP_MDL_PLUG_RGB 0xFFFDFB
+#define SHEEP_MDL_PLUGS 5
+#define SHEEP_MDL_PLUG_DATA { { 0.1752f, 0.5518f, 0.0735f, 0.1000f, 0.1415f, 0.1600f }, { 0.1911f, 0.3937f, 0.0812f, 0.1000f, 0.0673f, 0.0931f }, { 0.1883f, 0.3832f, 0.0926f, 0.1000f, 0.0534f, 0.0982f }, { -0.1779f, 0.5549f, 0.0741f, 0.1000f, 0.1404f, 0.1466f }, { -0.1882f, 0.3811f, 0.0966f, 0.1000f, 0.0675f, 0.1211f } }
+#define SHEEP_MDL_PLUG_RGB 0xFFFFFD
 #define SHEEP_MDL_MIN_Y -0.00014f
-#define SHEEP_MDL_MAX_Y 1.70118f
+#define SHEEP_MDL_MAX_Y 1.69559f
 
 #define SHEEP_MDL_B_ROOT 0
 #define SHEEP_MDL_B_PELVIS 1

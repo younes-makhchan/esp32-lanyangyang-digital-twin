@@ -67,6 +67,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('glb')
     ap.add_argument('--tris', type=int, default=8000, help='target triangle count')
+    ap.add_argument('--face-tris', type=int, default=8000, help='the face keeps the detail of a model this size (only the rest goes down to --tris)')
     ap.add_argument('--tex', type=int, default=512, help='texture size (square, power of two); 512: a sharp face (256 made the mouth blocky)')
     ap.add_argument('--out', default='src/model_data', help='output path without extension')
     ap.add_argument('--name', default='Model')
@@ -169,10 +170,20 @@ def main():
     ms.apply_filter('compute_texcoord_transfer_vertex_to_wedge')
     ms.apply_filter('meshing_merge_close_vertices', threshold=ml.PercentageValue(0.001))
     print(f'welded: {ms.current_mesh().vertex_number()} vertices')
+    dec = dict(qualitythr=0.4, extratcoordw=1.0, preserveboundary=True, optimalplacement=True, planarquadric=True)
     if len(F) > args.tris:
+        # the face keeps the full detail (args.face_tris for the whole model): the eye / mouth pictures are
+        # painted on its triangles, and fewer of them bent the mouth. Then only the rest (wool, body, legs,
+        # back of the head) goes down to args.tris: the board's speed is in the triangle count.
         ms.apply_filter('meshing_decimation_quadric_edge_collapse_with_texture',
-                        targetfacenum=args.tris, qualitythr=0.4, extratcoordw=1.0,
-                        preserveboundary=True, optimalplacement=True, planarquadric=True)
+                        targetfacenum=max(args.tris, args.face_tris), **dec)
+        if args.tris < args.face_tris:
+            # face = front of the head, skin between the brows and the chin (model units, +z = front)
+            ms.apply_filter('compute_selection_by_condition_per_face',
+                            condselect='(y0 < 0.70) || (y0 > 1.15) || (z0 < 0.25) || (x0 < -0.30) || (x0 > 0.30)')   # not the face
+            ms.apply_filter('meshing_decimation_quadric_edge_collapse_with_texture',
+                            targetfacenum=args.tris, selected=True, **dec)
+            ms.apply_filter('set_selection_none')
     ms.apply_filter('compute_normal_per_vertex')
     cm = ms.current_mesh()
     V = cm.vertex_matrix()

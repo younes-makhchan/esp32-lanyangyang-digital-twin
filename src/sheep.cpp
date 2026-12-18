@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <esp_heap_caps.h>
+#include <esp_memory_utils.h>
 #include <math.h>
 #include <string.h>
 
@@ -28,7 +29,7 @@ static uint16_t      s_bg;
 static r3d_box_t     s_prev = { 0, 0, -1, -1 };
 
 static uint32_t s_t0 = 0, s_last_ms = 0;
-static uint32_t s_fps_t0 = 0, s_frames = 0, s_render_us = 0;
+static uint32_t s_fps_t0 = 0, s_frames = 0, s_render_us = 0, s_pose_us = 0, s_xf_us = 0;
 static sheep_tap_cb_t s_tap_cb = NULL;
 
 /* ------------------------------------------------------------------ names */
@@ -217,18 +218,20 @@ static void frame_cb(lv_timer_t *tm)
     uint32_t now = lv_tick_get();
     float dt = (now - s_last_ms) / 1000.0f;
     s_last_ms = now;
-    if (dt > 0.1f) dt = 0.1f;
+    if (dt > 0.25f) dt = 0.25f;                        /* real time even when a frame is late (0.1 played him slow) */
     float t = (now - s_t0) / 1000.0f;
 
     uint32_t t0 = micros();
     ch_tick(dt);
     const ch_pose_t *p = ch_pose();
     sheep_model_apply(p);
+    uint32_t t1 = micros();
 
     r3d_camera_t cam;
     sheep_model_camera(0, t, &cam);
     r3d_box_t box;
     r3d_transform(&cam, &box);
+    uint32_t t2 = micros();
 
     /* clear and redraw only where he was or is (and last frame's marks) */
     static r3d_box_t prev_mark = { 0, 0, -1, -1 };
@@ -242,6 +245,8 @@ static void frame_cb(lv_timer_t *tm)
     box_union(&dirty, &mark);
     prev_mark = mark;
     s_render_us += micros() - t0;
+    s_pose_us += t1 - t0;
+    s_xf_us += t2 - t1;
 
     if (dirty.x2 >= dirty.x1) {
         lv_area_t a = { dirty.x1, dirty.y1, dirty.x2, dirty.y2 };
@@ -255,11 +260,13 @@ static void frame_cb(lv_timer_t *tm)
     if (el >= 10000) {
         char drv[40];
         ch_describe_drives(drv, sizeof(drv));
-        Serial.printf("[sheep] %lu fps, %lu us/frame, %s\n", (unsigned long)(s_frames * 1000 / el),
-                      (unsigned long)(s_frames ? s_render_us / s_frames : 0), drv);
+        unsigned long n = s_frames ? s_frames : 1;
+        log_i("[sheep] %lu fps, %lu us/frame (pose %lu, transform %lu, raster %lu), %s",
+              (unsigned long)(s_frames * 1000 / el), s_render_us / n, s_pose_us / n, s_xf_us / n,
+              (s_render_us - s_pose_us - s_xf_us) / n, drv);
         s_fps_t0 = now;
         s_frames = 0;
-        s_render_us = 0;
+        s_render_us = s_pose_us = s_xf_us = 0;
     }
 }
 
@@ -307,6 +314,10 @@ lv_obj_t *sheep_init(void)
     if (!s_zb) s_zb = (uint16_t *)heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 
     bool ok = s_px && s_zb && sheep_model_build(W, H);
+    log_i("[sheep] z-buffer in %s RAM; internal free %u (largest %u), PSRAM free %u of %u",
+          esp_ptr_external_ram(s_zb) ? "external" : "internal",
+          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+          (unsigned)ESP.getFreePsram(), (unsigned)ESP.getPsramSize());
     if (!ok) Serial.println("[sheep] out of memory");
     ch_init();
 
@@ -348,7 +359,7 @@ void sheep_start(void)
 {
     s_t0 = s_last_ms = s_fps_t0 = lv_tick_get();
     s_frames = 0;
-    s_render_us = 0;
+    s_render_us = s_pose_us = s_xf_us = 0;
     if (s_timer && s_px) lv_timer_resume(s_timer);
 }
 

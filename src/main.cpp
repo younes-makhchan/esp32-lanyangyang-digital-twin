@@ -64,5 +64,12 @@ void loop()
         voice_start();                                  // the sheep's own microphone and speaker (Yoke Voice)
     }
     launcher_take_start();                              // (开始 pressed: nothing more to start)
+#ifdef SHEEP_AUTOSTART
+    // test builds only (speed measurements without the phone): the sheep comes up by itself
+    if (launcher_on_home() && millis() > 4000 && rootmaker_display_lock(50)) {
+        launcher_start();
+        rootmaker_display_unlock();
+    }
+#endif
     delay(20);
 }

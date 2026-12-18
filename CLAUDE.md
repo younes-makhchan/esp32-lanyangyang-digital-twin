@@ -62,7 +62,7 @@ adb shell monkey -p com.charactertwin.sheep -c android.intent.category.LAUNCHER 
 adb logcat -s Agent AgentChat SheepStudio  # app logs (SheepStudio = the studio's notes)
 
 # model + face pictures (only after changing scripts/glb_to_model.py or the model):
-venv\Scripts\python scripts/glb_to_model.py models/Meshy_AI_Sheep_Child_20261109_character.glb --name sheep_mdl --face models/Meshy_AI_Sheep_Child_20261109_character.face.json
+venv\Scripts\python scripts/glb_to_model.py models/Meshy_AI_Sheep_Child_20261109_character.glb --tris 5500 --name sheep_mdl --face models/Meshy_AI_Sheep_Child_20261109_character.face.json
 
 # the grass cake (models/dangao.glb, Meshy) -> src/cake_data.c (flat colours, bites precomputed):
 venv/bin/python scripts/cake_to_model.py models/dangao.glb
@@ -207,6 +207,17 @@ preview only; **not flashed / not tried on the board yet**. Next:
    1 Chinese character = 1 syllable) sent as 'M' marks in the audio stream; measure the speaker delay.
 4. Open: echo when using the phone's own speaker + mic (agent hears himself): delay mic reopen ~0.5 s,
    AudioTrack USAGE_VOICE_COMMUNICATION. Cloned voice sounds girly: try ElevenLabs Voice Remix / Voice Design.
+
+- **Speed on the board** (2026-12-18): serial log every 10 s `[sheep] N fps, us/frame (pose, transform,
+  raster)` (log_i: `Serial.printf` goes to the native USB port, which is not connected; the CH343 port
+  /dev/ttyACM1 shows log_i only, and opening it resets the board). Was 6 fps (127 ms); now ~10-11 fps
+  (~70 ms): smaller vertex structs (`sv_t` 24 B, `mvert_t` 24 B, back faces culled in screen space), transform
+  and raster split over both cores (`r3d_half` task on core 0, the band split balances itself), sheep
+  decimated: the face keeps the 8000-triangle detail, the rest goes to 5500 (`--face-tris`; a plain 5500
+  bent the mouth pictures). Bottleneck: the 2 MB quad PSRAM
+  (vertices, pixels, the 512 texture); the z-buffer is already internal; ~31 KB internal RAM left. Animation
+  dt is clamped at 0.25 s (0.1 made him play in slow motion below 10 fps). Test build that shows the sheep
+  by itself: `PLATFORMIO_BUILD_FLAGS="-D SHEEP_AUTOSTART" pio run -e rootmaker -t upload`.
 
 ## Working with the user
 

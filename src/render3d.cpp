@@ -28,11 +28,12 @@ typedef struct {
 } bone_t;
 
 /* Model-space vertex, skinned to up to two bones (b0 with weight w/255, b1 with the rest). */
-typedef struct { float p[3]; float n[3]; uint16_t u, v; uint8_t b0, b1, w; } mvert_t;
+typedef struct { float p[3]; int8_t n[3]; uint8_t b0, b1, w; uint16_t u, v; } mvert_t;   /* 24 bytes: normal x127 */
 typedef struct { uint16_t a, b, c; uint8_t mat; uint8_t outline; uint8_t inside; } tri_t;   /* inside: material of the back face, NO_INSIDE = not drawn */
 #define NO_INSIDE 0xFF
 #define TRI_HIDDEN 0x80             /* in tri_t.outline: the triangle is not drawn (a bite taken out of the cake) */
-typedef struct { float x, y; int32_t z, i, u, v; float vx, vy, vz; } sv_t;   /* screen vertex + view position */
+/* screen vertex: x, y in 1/2^SUB pixels. Small on purpose (24 bytes): these arrays live in the slow external RAM. */
+typedef struct { int32_t x, y, z, i, u, v; } sv_t;
 
 static int s_w, s_h;
 static mvert_t *s_mv;
@@ -198,14 +199,14 @@ void r3d_ellipsoid(int bone, int mat, const float c[3], const float r[3], const 
             float p[3] = { r[0] * u[0], r[1] * u[1], r[2] * u[2] };
             float n[3] = { u[0] / r[0], u[1] / r[1], u[2] / r[2] };
             mvert_t &v = s_mv[s_nv++];
-            float len = 0;
+            float len = 0, wn[3];
             for (int k = 0; k < 3; k++) {
                 v.p[k] = R[k][0] * p[0] + R[k][1] * p[1] + R[k][2] * p[2] + c[k];
-                v.n[k] = R[k][0] * n[0] + R[k][1] * n[1] + R[k][2] * n[2];
-                len += v.n[k] * v.n[k];
+                wn[k] = R[k][0] * n[0] + R[k][1] * n[1] + R[k][2] * n[2];
+                len += wn[k] * wn[k];
             }
-            len = 1.0f / sqrtf(len);
-            for (int k = 0; k < 3; k++) v.n[k] *= len;
+            len = 127.0f / sqrtf(len);
+            for (int k = 0; k < 3; k++) v.n[k] = (int8_t)lrintf(wn[k] * len);
             v.b0 = v.b1 = (uint8_t)bone;
             v.w = 255;
             v.u = v.v = 0;
@@ -253,7 +254,7 @@ bool r3d_mesh(const float (*pos)[3], const int8_t (*nrm)[3], const uint16_t (*uv
         mvert_t &v = s_mv[s_nv++];
         for (int k = 0; k < 3; k++) {
             v.p[k] = pos[i][k];
-            v.n[k] = nrm[i][k] / 127.0f;
+            v.n[k] = nrm[i][k];
         }
         v.u = uv[i][0];
         v.v = uv[i][1];
@@ -283,7 +284,7 @@ int r3d_flat_mesh(int bone, const float (*pos)[3], const int8_t (*nrm)[3], int n
     const int base = s_nv, first = s_nt;
     for (int i = 0; i < nv; i++) {
         mvert_t &v = s_mv[s_nv++];
-        for (int k = 0; k < 3; k++) { v.p[k] = pos[i][k]; v.n[k] = nrm[i][k] / 127.0f; }
+        for (int k = 0; k < 3; k++) { v.p[k] = pos[i][k]; v.n[k] = nrm[i][k]; }
         v.u = v.v = 0;
         v.b0 = v.b1 = (uint8_t)bone;
         v.w = 255;
@@ -345,11 +346,11 @@ static void project(float vx, float vy, float vz, float focal, sv_t *o, r3d_box_
 {
     if (vz < 0.05f) vz = 0.05f;
     float inv = 1.0f / vz;
-    o->vx = vx; o->vy = vy; o->vz = vz;
-    o->x = s_w * 0.5f + vx * focal * inv;
-    o->y = s_h * 0.5f - vy * focal * inv;
+    float fx = s_w * 0.5f + vx * focal * inv, fy = s_h * 0.5f - vy * focal * inv;
+    o->x = (int32_t)lrintf(fx * (float)(1 << SUB));
+    o->y = (int32_t)lrintf(fy * (float)(1 << SUB));
     o->z = (int32_t)(inv * Z_SCALE);
-    int ix = (int)o->x, iy = (int)o->y;
+    int ix = (int)fx, iy = (int)fy;
     if (ix < box->x1) box->x1 = ix;
     if (ix > box->x2) box->x2 = ix;
     if (iy < box->y1) box->y1 = iy;
@@ -394,6 +395,68 @@ void r3d_bones_update_range(int first, int last)
     }
 }
 
+static xf_t s_bone_view[MAX_BONES];      /* this frame's bone -> view matrices */
+static void transform_range(int v_from, int v_to, const r3d_camera_t *cam, r3d_box_t *box);
+static void raster_rows(int y_from, int y_to);
+
+/* ------------------------------------------------------------- two cores
+ * The board has two cores: the LVGL task (that calls us) is on core 1, Wi-Fi and the voice tasks on
+ * core 0 leave most of it idle. A helper task on core 0 does half of each job (half the vertices,
+ * the lower part of the screen) while the caller does the other half. On the PC: in turn. */
+enum { JOB_TRANSFORM, JOB_RASTER };
+static struct { int kind; const r3d_camera_t *cam; int a, b; r3d_box_t *box; } s_job;
+
+static void par_do(void)
+{
+    if (s_job.kind == JOB_TRANSFORM) transform_range(s_job.a, s_job.b, s_job.cam, s_job.box);
+    else raster_rows(s_job.a, s_job.b);
+}
+
+#ifdef ARDUINO
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <freertos/semphr.h>
+#include <esp_timer.h>
+static SemaphoreHandle_t s_go, s_done;
+static void par_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        xSemaphoreTake(s_go, portMAX_DELAY);
+        par_do();
+        xSemaphoreGive(s_done);
+    }
+}
+static bool par_ready(void)
+{
+    static int state = 0;                   /* 0 not tried, 1 ok, -1 failed (then all on one core) */
+    if (state == 0) {
+        s_go = xSemaphoreCreateBinary();
+        s_done = xSemaphoreCreateBinary();
+        state = (s_go && s_done && xTaskCreatePinnedToCore(par_task, "r3d_half", 4096, NULL, 3, NULL, 0) == pdPASS) ? 1 : -1;
+    }
+    return state == 1;
+}
+static bool s_par_on;
+static void par_run(int kind, const r3d_camera_t *cam, int a, int b, r3d_box_t *box)
+{
+    s_job.kind = kind; s_job.cam = cam; s_job.a = a; s_job.b = b; s_job.box = box;
+    s_par_on = par_ready();
+    if (s_par_on) xSemaphoreGive(s_go);
+}
+static void par_wait(void)
+{
+    if (s_par_on) xSemaphoreTake(s_done, portMAX_DELAY);
+    else par_do();
+}
+#else
+static void par_run(int kind, const r3d_camera_t *cam, int a, int b, r3d_box_t *box)
+{
+    s_job.kind = kind; s_job.cam = cam; s_job.a = a; s_job.b = b; s_job.box = box;
+}
+static void par_wait(void) { par_do(); }
+#endif
+
 void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
 {
     r3d_bones_update();
@@ -413,7 +476,7 @@ void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
     view.t[2] += cam->dist;
 
     /* per bone: model-space vertex -> view space = V * world * T(-pivot) */
-    xf_t mv[MAX_BONES];
+    xf_t *mv = s_bone_view;
     for (int b = 0; b < s_nbones; b++) {
         xf_t to_local = { { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } },
                           { -s_bones[b].pivot[0], -s_bones[b].pivot[1], -s_bones[b].pivot[2] } };
@@ -422,12 +485,35 @@ void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
         xf_mul(&view, &w, &mv[b]);
     }
 
-    box->x1 = s_w; box->y1 = s_h; box->x2 = -1; box->y2 = -1;
     s_outline_px = cam->outline_px;
+    r3d_box_t b2;
+    int mid = s_nv / 2;
+    par_run(JOB_TRANSFORM, cam, mid, s_nv, &b2);           /* the other core: the second half */
+    transform_range(0, mid, cam, box);
+    par_wait();
+    if (b2.x1 < box->x1) box->x1 = b2.x1;
+    if (b2.y1 < box->y1) box->y1 = b2.y1;
+    if (b2.x2 > box->x2) box->x2 = b2.x2;
+    if (b2.y2 > box->y2) box->y2 = b2.y2;
+
+    if (box->x2 >= box->x1) {
+        box->x1 -= 2; box->y1 -= 2; box->x2 += 2; box->y2 += 2;
+        if (box->x1 < 0) box->x1 = 0;
+        if (box->y1 < 0) box->y1 = 0;
+        if (box->x2 > s_w - 1) box->x2 = s_w - 1;
+        if (box->y2 > s_h - 1) box->y2 = s_h - 1;
+    }
+    s_box = *box;
+}
+
+/* view space + screen for vertices [v_from, v_to): one half per core (r3d_transform) */
+static void transform_range(int v_from, int v_to, const r3d_camera_t *cam, r3d_box_t *box)
+{
+    const xf_t *mv = s_bone_view;
+    box->x1 = s_w; box->y1 = s_h; box->x2 = -1; box->y2 = -1;
     const float out_k = cam->outline_px / cam->focal;     /* view units per pixel, per unit of depth */
     const int tex_shift = s_tex_log2;                     /* uv 0..65535 (16 bits) -> texel << 16: x size / 2^16 x 2^16 */
-
-    for (int v = 0; v < s_nv; v++) {
+    for (int v = v_from; v < v_to; v++) {
         const mvert_t &M = s_mv[v];
         float p[3], n[3], len = 0;
         const xf_t &X = mv[M.b0];
@@ -465,14 +551,6 @@ void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
         }
     }
 
-    if (box->x2 >= box->x1) {
-        box->x1 -= 2; box->y1 -= 2; box->x2 += 2; box->y2 += 2;
-        if (box->x1 < 0) box->x1 = 0;
-        if (box->y1 < 0) box->y1 = 0;
-        if (box->x2 > s_w - 1) box->x2 = s_w - 1;
-        if (box->y2 > s_h - 1) box->y2 = s_h - 1;
-    }
-    s_box = *box;
 }
 
 /* ----------------------------------------------------------------- raster */
@@ -480,12 +558,10 @@ void r3d_transform(const r3d_camera_t *cam, r3d_box_t *box)
 static uint16_t *s_px, *s_zb;
 
 /** Triangle with z-buffer. @p ramp != NULL: colour ramp by light; NULL: textured and lit. */
-static void raster_tri(const sv_t *v0, const sv_t *v1, const sv_t *v2, const uint16_t *ramp)
+static void raster_tri(const sv_t *v0, const sv_t *v1, const sv_t *v2, const uint16_t *ramp, int y_lo, int y_hi)
 {
     const float one = (float)(1 << SUB);
-    int x0 = (int)lrintf(v0->x * one), y0 = (int)lrintf(v0->y * one);
-    int x1 = (int)lrintf(v1->x * one), y1 = (int)lrintf(v1->y * one);
-    int x2 = (int)lrintf(v2->x * one), y2 = (int)lrintf(v2->y * one);
+    int x0 = v0->x, y0 = v0->y, x1 = v1->x, y1 = v1->y, x2 = v2->x, y2 = v2->y;
     int area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
     if (area == 0) return;
     if (area < 0) {                                         /* positive winding for the edge test */
@@ -497,9 +573,9 @@ static void raster_tri(const sv_t *v0, const sv_t *v1, const sv_t *v2, const uin
     int minx = min(x0, min(x1, x2)) >> SUB, maxx = (max(x0, max(x1, x2)) >> SUB) + 1;
     int miny = min(y0, min(y1, y2)) >> SUB, maxy = (max(y0, max(y1, y2)) >> SUB) + 1;
     if (minx < 0) minx = 0;
-    if (miny < 0) miny = 0;
+    if (miny < y_lo) miny = y_lo;                           /* only this core's rows */
     if (maxx > s_w - 1) maxx = s_w - 1;
-    if (maxy > s_h - 1) maxy = s_h - 1;
+    if (maxy > y_hi) maxy = y_hi;
     if (minx > maxx || miny > maxy) return;
 
     /* attribute planes in pixels: A(x,y) = A0 + dAdx*(x-x0) + dAdy*(y-y0) */
@@ -604,11 +680,8 @@ static void raster_tri(const sv_t *v0, const sv_t *v1, const sv_t *v2, const uin
 
 static inline bool front_facing(const sv_t *a, const sv_t *b, const sv_t *c)
 {
-    /* view space: camera at the origin. Front when the outward normal points at the camera. */
-    float e1x = b->vx - a->vx, e1y = b->vy - a->vy, e1z = b->vz - a->vz;
-    float e2x = c->vx - a->vx, e2y = c->vy - a->vy, e2z = c->vz - a->vz;
-    float nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
-    return nx * a->vx + ny * a->vy + nz * a->vz < 0;
+    /* screen space (y down): the winding of the projected triangle tells front from back */
+    return (int64_t)(b->x - a->x) * (c->y - a->y) - (int64_t)(b->y - a->y) * (c->x - a->x) > 0;
 }
 
 void r3d_ink(uint32_t rgb, bool on)
@@ -637,20 +710,53 @@ static void ink_edges(void)
     }
 }
 
-void r3d_raster(uint16_t *px, uint16_t *zb)
+/* triangles, only on rows [y_from, y_to] (r3d_raster: one band per core) */
+static void raster_rows(int y_from, int y_to)
 {
-    s_px = px;
-    s_zb = zb;
+    if (y_to < y_from) return;
+    const int Y0 = y_from << SUB, Y1 = ((y_to + 1) << SUB);
     for (int t = 0; t < s_nt; t++) {
         const tri_t &T = s_tri[t];
         if (T.outline & TRI_HIDDEN) continue;
         const sv_t *a = &s_sv[T.a], *b = &s_sv[T.b], *c = &s_sv[T.c];
-        if (front_facing(a, b, c)) raster_tri(a, b, c, T.mat == MAT_TEX ? NULL : s_ramp[T.mat]);
-        else if (T.inside != NO_INSIDE) raster_tri(a, b, c, s_ramp[T.inside]);   /* seen through a hole */
+        if ((a->y < Y0 && b->y < Y0 && c->y < Y0) || (a->y >= Y1 && b->y >= Y1 && c->y >= Y1)) continue;
+        if (front_facing(a, b, c)) raster_tri(a, b, c, T.mat == MAT_TEX ? NULL : s_ramp[T.mat], y_from, y_to);
+        else if (T.inside != NO_INSIDE) raster_tri(a, b, c, s_ramp[T.inside], y_from, y_to);   /* seen through a hole */
         if ((T.outline & 1) && s_outline_px > 0) {
             const sv_t *oa = &s_ov[T.a], *ob = &s_ov[T.b], *oc = &s_ov[T.c];
-            if (!front_facing(oa, ob, oc)) raster_tri(oa, ob, oc, s_outline_ramp);   /* inverted hull */
+            if (!front_facing(oa, ob, oc)) raster_tri(oa, ob, oc, s_outline_ramp, y_from, y_to);   /* inverted hull */
         }
+    }
+}
+
+void r3d_raster(uint16_t *px, uint16_t *zb)
+{
+    s_px = px;
+    s_zb = zb;
+    if (s_box.x2 >= s_box.x1) {
+        /* this core: the top part, the other core: the rest. The split moves so both take as long
+         * (his head has more small triangles than his feet). */
+        static float split = 0.5f;
+        const int h = s_box.y2 - s_box.y1 + 1;
+        const int mid = s_box.y1 + (int)(h * split);
+        par_run(JOB_RASTER, NULL, mid, s_box.y2, NULL);
+#ifdef ARDUINO
+        int64_t t0 = esp_timer_get_time();
+        raster_rows(s_box.y1, mid - 1);
+        int64_t mine = esp_timer_get_time() - t0;
+        par_wait();
+        int64_t all = esp_timer_get_time() - t0;
+        if (s_par_on) {
+            /* waited for the other core: give it fewer rows; it waited for us: give it more */
+            if (all > mine + 500) split += 0.02f;
+            else split -= 0.02f;
+            if (split < 0.2f) split = 0.2f;
+            if (split > 0.8f) split = 0.8f;
+        }
+#else
+        raster_rows(s_box.y1, mid - 1);
+        par_wait();
+#endif
     }
     ink_edges();
 }
