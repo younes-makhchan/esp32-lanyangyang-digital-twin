@@ -96,6 +96,7 @@ static void run_event(const char *ev)
     else if (!strcmp(cmd, "nod")) ch_nod();
     else if (!strcmp(cmd, "tap")) ch_tap();
     else if (!strcmp(cmd, "cake")) ch_cake();
+    else if (!strcmp(cmd, "cakestory")) ch_cake_story();
     else if (!strcmp(cmd, "face") && arg) {          /* face=<eye>.<brow>.<mouth> (sheep_model.h FACE_*), -1 = auto */
         int e = -1, b = -1, m = -1;
         sscanf(arg, "%d.%d.%d", &e, &b, &m);

@@ -74,6 +74,7 @@ void sheep_set_clock(float hour);
 
 /** The board's button: a cake falls from the sky, he catches it and eats it (the phone hears "cake"). */
 void sheep_cake(void);
+void sheep_cake_story(void);   /* the app's cake mode: the longer scene timed to his voice */
 
 /** @brief His state name ("idle", "sleep"...) and drives 0..1: sleepy hungry bored fear joy. */
 const char *sheep_status(float drives[5]);

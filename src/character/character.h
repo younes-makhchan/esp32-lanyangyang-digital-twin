@@ -65,6 +65,8 @@ typedef enum {
     ACT_CUE_HAPPY, ACT_CUE_FUNNY, ACT_CUE_SAD, ACT_CUE_SCARY, ACT_CUE_FOOD, ACT_CUE_WOW, ACT_CUE_QUESTION,
     ACT_CUP_EAR,
     ACT_SURPRISE_SMALL, /* "真的吗?!" in a conversation: shoulders and ears up, brows up, a small lean back */
+    ACT_CAKE_STORY,     /* the app's cake mode: the cake scene, longer, timed to his recorded voice (cake_story.h) */
+    ACT_HUNGRY,         /* the cake story: slumps, looks at his tummy, it gurgles, drools, then dreams of cake */
     ACT_COUNT
 } ch_action_t;
 
@@ -151,6 +153,7 @@ void ch_request(ch_action_t a);
 /** The child drops a cake from the sky (the board's button): he catches it and eats it. After a few
  *  cakes in a short time he is full (still eats it, then rubs his belly and gets sleepy). */
 void ch_cake(void);
+void ch_cake_story(void);    /* the app's cake mode: the story cake scene (always a whole cake, never "full") */
 
 /** Things he did by himself that the phone may want to say something about. */
 typedef enum {

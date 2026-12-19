@@ -498,7 +498,9 @@ static void cake_place(const float *v)
 #endif
     const float *a = k < 1 ? top : hold_pt, *b = k < 1 ? hold_pt : mouth_pt;
     const float u = k < 1 ? k : k - 1;
-    const float e = u * u * (3 - 2 * u);
+    /* the fall comes in fast (it shows at once when the phone sends it) and slows into his hands;
+     * the way to the mouth is eased at both ends */
+    const float e = k < 1 ? u * (2 - u) : u * u * (3 - 2 * u);
     const float bot[3] = { a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e };
     const float spin = (1 - (k < 1 ? k : 1)) * 3.0f;                          /* it tumbles a little while falling */
     const float tx = bot[0] - h[0], ty = bot[1] - (h[1] - 0.08f), tz = bot[2] - h[2];   /* built at h, bottom at h-0.08 */

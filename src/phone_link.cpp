@@ -103,7 +103,9 @@ static void handle_line(const char *line, size_t len)
     const char *react = doc["react"];
     if (react && !sheep_react(react)) Serial.printf("[link] unknown reaction %s\n", react);
     if (doc["nod"].is<int>()) sheep_nod();
-    if (doc["cake"].is<int>()) sheep_cake();           /* the app's 🍰 button: as the board's button */
+    if (doc["cake"].is<int>()) {                       /* 1: a cake (as the board's button); 2: the app's cake story */
+        if (doc["cake"].as<int>() == 2) sheep_cake_story(); else sheep_cake();
+    }
     /* listening: the child's voice level, what he is talking about, and the end of his turn */
     if (doc["ear"].is<float>()) sheep_hear(doc["ear"].as<float>());
     const char *cue = doc["cue"];

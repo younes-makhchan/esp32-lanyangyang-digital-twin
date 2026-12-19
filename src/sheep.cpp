@@ -419,6 +419,7 @@ bool sheep_request(const char *name)
 void sheep_set_clock(float hour) { ch_set_clock(hour); }
 
 void sheep_cake(void) { ch_cake(); }
+void sheep_cake_story(void) { ch_cake_story(); }
 
 void sheep_alone_deeds(char *buf, size_t len)
 {

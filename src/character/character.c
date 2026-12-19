@@ -205,7 +205,7 @@ static bool play_now(ch_action_t a, int prio)
     return true;
 }
 
-static void play(ch_action_t a) { play_p(a, a == ACT_CAKE || a == ACT_WAKE ? PRIO_KEEP : PRIO_FEEL); }
+static void play(ch_action_t a) { play_p(a, a == ACT_CAKE || a == ACT_CAKE_STORY || a == ACT_WAKE ? PRIO_KEEP : PRIO_FEEL); }
 
 /** He did this by himself: kept so the agent can know (a child asks "why did you rub your belly?"). */
 static void diary(const char *deed)
@@ -515,6 +515,21 @@ void ch_cake(void)
         S.nq = 2;
     }
     push_event(full ? EV_CAKE_FULL : EV_CAKE);
+}
+
+void ch_cake_story(void)
+{
+    touch();
+    S.cakes += 1;
+    fed();
+    bump(DR_SLEEPY, -0.15f);
+    S.emo = EMO_EXCITED;
+    S.inten = 0.9f;
+    S.peak_until = 0;
+    S.ex_next = 0;
+    S.nq = 0;
+    play(ACT_CAKE_STORY);
+    push_event(EV_CAKE);
 }
 
 void ch_react(ch_react_t r)

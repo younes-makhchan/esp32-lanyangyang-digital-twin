@@ -15,6 +15,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -67,6 +68,10 @@ class MainActivity : Activity() {
     private lateinit var settings: View          // the settings page (mic & speaker, fast turn, volume, tests)
     private lateinit var bottom: LinearLayout    // the cake + talk buttons
     private var studio: StudioPanel? = null      // the reaction studio, made on first use
+    private lateinit var stage: FrameLayout      // the whole screen: root + the flying cake on top
+    private lateinit var cakeMode: CakeMode      // tilt the phone, the cake slides to the sheep
+    private var cakeGivenAt = 0L
+    private var cakeStory: CakeStory? = null     // his lines in cake mode (volume-down), made once the link exists                 // when the child last slid a cake off the phone
 
     private var kidBubble: TextView? = null      // what the child is saying (live)
     private val mind = Mind()
@@ -106,6 +111,7 @@ class MainActivity : Activity() {
             agentChat?.setAudioMode(audioMode)
         }
 
+        cakeStory = CakeStory(this, link)
         link.start()
         audio.start()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -119,10 +125,32 @@ class MainActivity : Activity() {
     private fun onSheepEvent(name: String) {
         when (name) {
             "cake", "cake_full" -> {
-                addBubble(if (name == "cake") "🍰 A cake fell from the sky!" else "🍰 Another cake… he is getting full", fromSheep = false)
+                val mine = System.currentTimeMillis() - cakeGivenAt < 5000
+                addBubble(when {
+                    name == "cake_full" -> "🍰 Another cake… he is getting full"
+                    mine -> "🍰 You gave him a cake!"
+                    else -> "🍰 A cake fell from the sky!"
+                }, fromSheep = false)
                 agentChat?.cake(full = name == "cake_full")
             }
         }
+    }
+
+    override fun onPause() { super.onPause(); cakeMode.pause() }
+    override fun onResume() { super.onResume(); cakeMode.resume() }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (cakeMode.isOpen) { cakeStory?.stop(); cakeMode.close() } else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    /** In cake mode the volume-down button starts his story again (nothing shows on screen, for a video). */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN && cakeMode.isOpen) {
+            if (event.repeatCount == 0) cakeStory?.start()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onDestroy() {
@@ -376,6 +404,7 @@ class MainActivity : Activity() {
     private val silences = listOf(0.4f, 0.6f, 0.8f, 1.0f)
 
     private fun buildUi() {
+        stage = FrameLayout(this)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(cream)
@@ -422,11 +451,12 @@ class MainActivity : Activity() {
         }
         root.addView(status, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        bottom.addView(button("🍰 Drop a cake", 16f).apply {
-            setOnClickListener {
-                if (link.connected) link.cake() else setStatus("The sheep is offline: press 开始 on the board")
-            }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
+        // the cake: its own screen, tilt the phone and it slides off the top to the sheep (CakeMode)
+        bottom.addView(button("🍰 Cake mode", 16f).apply {
+            // opening it starts his story (volume-down starts it again from the first line)
+            setOnClickListener { cakeMode.open(); cakeStory?.start() }
+        },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
         talkButton = button("Talk to Lan Yangyang", 21f, gold).apply {
             background = rounded(gold, 40)
             setTypeface(typeface, Typeface.BOLD)
@@ -443,7 +473,13 @@ class MainActivity : Activity() {
         }
         setTurn(fastTurn, turnSilence)
         setAudioMode(audioMode)
-        setContentView(root)
+        stage.addView(root)
+        cakeMode = CakeMode(this,
+            canGive = { link.connected },
+            onGive = { cakeGivenAt = System.currentTimeMillis(); cakeStory?.cakeSent() ?: link.cake() },
+            onClose = { cakeStory?.stop(); cakeMode.close() })
+        stage.addView(cakeMode, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(stage)
         showVoice()                                      // (the label is found once the screen is shown)
     }
 

@@ -66,6 +66,8 @@ venv\Scripts\python scripts/glb_to_model.py models/Meshy_AI_Sheep_Child_20261109
 
 # the grass cake (models/dangao.glb, Meshy) -> src/cake_data.c (flat colours, bites precomputed):
 venv/bin/python scripts/cake_to_model.py models/dangao.glb
+# the same cake as pictures for the app's cake mode (24 angles, transparent) -> res/drawable-nodpi/cake_sheet.webp:
+venv/bin/python scripts/cake_sprites.py models/dangao.glb
 
 # laptop window (the board's sheep + a brain, laptop mic/speaker); see tools/sim/sheep_sim.py
 venv/bin/python tools/sim/sheep_sim.py    # the ElevenLabs agent (default); --brain local = Ollama + sherpa + Edge voice
@@ -159,11 +161,26 @@ cd tools/preview && make clean && make && ./preview out 4 4 0.2:act=wave 2:emo=h
   he holds the plate's rim; `sheep_model_hands()` gives the palms, cake + plate follow them). Bites hide
   precomputed triangles (`cake_gone`, `r3d_tri_hide`), the sponge shows inside (`r3d_tri_inside`); the
   last bite is a gulp (the cake shrinks into his mouth), the empty plate stays, then is put away. The cake
-  button with no conversation only plays the animation (window + app). The app's main screen has a **🍰 Drop cake** button (link key `"cake"` -> `sheep_cake()`, same as the board's BOOT button). Renderer: `r3d_flat_mesh`, `r3d_bone_apply`. Tests: `sim_hands`, `sim_points`.
+  button with no conversation only plays the animation (window + app). The app's main screen has a **🍰 Cake mode** button (was Drop cake) (link key `"cake"` -> `sheep_cake()`, same as the board's BOOT button). Renderer: `r3d_flat_mesh`, `r3d_bone_apply`. Tests: `sim_hands`, `sim_points`.
   **Given in words** (2026-12-19): when the child really gives him a cake the agent ends his thank-you
   with the tag `[cake]` (prompt rules against false alarms: only a real offer now, ask "真的给我吗？" when
   unsure); the app / window drop it when his reply has finished playing (`cakeAsked` -> `talkDone`; cut off =
-  no cake) and only tell the agent (`CAKE_GIVEN_NOTE`, contextual). Nothing cuts the cake scene: a state's
+  no cake) and only tell the agent (`CAKE_GIVEN_NOTE`, contextual).
+  **Cake mode** (2026-12-19, app `CakeMode.kt`, the 🍰 Cake mode button; no conversation needed): black
+  screen, the Meshy cake (pictures from `cake_sprites.py`) slides when the phone is tilted (gravity sensor),
+  turning as it goes; a finger can flick it. Off the top edge it is gone and the board's cake falls
+  (link `"cake"`); sides and bottom are walls; a new cake comes after 2.2 s.
+  The scene (`act_cake`, 6.2 s): catch, then excited -> happy -> excited (no standing and waiting), then
+  three bites and a lick. The fall is eased out: the cake shows ~0.05 s after the link message.
+  **Cake story** (2026-12-19, `CakeStory.kt`, for a video): opening cake mode (or volume-down, again)
+  plays his lines 1-3 (happy, hungry, "if only a cake fell from the sky"); the cake sent stops them and
+  sends link `"cake": 2` -> `ch_cake_story()` -> `act_cake_story` (~7.5 s, `clips.c`): the cake scene
+  timed to `res/raw/story_cake.pcm` ("哇！青草蛋糕！真的是给我的吗？" excited, "谢谢你！" happy, then he eats
+  quietly, "太好吃啦" while he licks; laughing at the end; line 2 hungry: lick, then the `hungry` move (slump, tummy wobble, drool, dreamy look up)). Voice: the free Microsoft Edge voice (user's choice; `scripts/story_voice.py`,
+  default `--voice edge`); his ElevenLabs voice was tried (made once with the user's OK, kept in
+  `models/story/NN.pcm`, `--voice eleven`, never ask ElevenLabs again without asking). The script places
+  the lines and writes the times to `src/character/cake_story.h` (board) and `CakeStoryTimes.kt` (app), so voice and scene stay in step. Phone loud speaker (USAGE_MEDIA), his
+  mouth from the loudness (`"loud"`). Nothing cuts the cake scene: a state's
   waiting move waits for its end (it cut the cake after 2.5 s).
 - **Arms** (2026-12-14): Meshy left only a stub (upper arm 20 triangles, forearm 16), so stretched arms
   (yawn, wave) showed a gap between body and hand: `sheep_model.cpp` adds a skin-coloured ellipsoid tube
