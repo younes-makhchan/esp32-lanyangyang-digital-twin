@@ -42,9 +42,13 @@ Ask the user for anything missing; never invent keys.
 5. **ElevenLabs agent** (dashboard, not code): system prompt + tool definitions are in
    `sheep-app/system_prompt.md` (the whole file is the system prompt) and `sheep-app/agent_prompt.md` (first message, dashboard settings; keep the dashboard in sync); audio **PCM 16000 Hz** in and out;
    language Chinese (+English). README "ElevenLabs agent" has the details.
-6. **Python (only to change the model or face pictures):** `python -m venv venv`,
-   `venv\Scripts\pip install numpy pillow scipy pymeshlab`. The converted model (`src/model_data.*`) is
+6. **Python (only to change the models, face pictures or story voice):** `python -m venv venv`,
+   `venv\Scripts\pip install -r requirements.txt`. The converted model (`src/model_data.*`) is
    committed, so normal builds do not need this.
+6b. **Big downloads** (not in git): `python scripts/get_models.py` fetches the speech model for FAST TURN
+   (134 MB, official sherpa-onnx release) to `android/models/asr/`; `--phone` also copies it to the phone
+   (adb). The sherpa library `sheep-app/app/libs/sherpa-onnx-2.0.1.aar` is in git (since 2026-12-19). The
+   laptop window (`tools/sim/sheep_sim.py`) uses `arecord` / `aplay`: Linux only for now.
 7. **PC preview (optional, for checking animations/faces before flashing):** `tools/preview` needs `make` +
    `g++` (MSYS2 or WSL on Windows). Very useful: every visual change was checked there first.
 
@@ -196,10 +200,10 @@ cd tools/preview && make clean && make && ./preview out 4 4 0.2:act=wave 2:emo=h
   plead / chin hands stay on his sides (no targets yet). Cost ~0.5 ms/frame on the laptop.
 - **FAST TURN** (2026-12-14, window + app, off by default, changed only when no chat is on): the device's own
   speech recognizer (sherpa-onnx zh-en streaming zipformer; window `Ears`, app `LocalEars.kt` +
-  `app/libs/sherpa-onnx-2.0.1.aar`, git-ignored, copied from `android/app/libs`) decides the end of the child's
+  `app/libs/sherpa-onnx-2.0.1.aar`, in git) decides the end of the child's
   turn after `turn_silence` (0.4/0.6/0.8/1.0 s) and sends the words as text (`user_message`); the agent gets
   silence. Talking over him stops him locally. The app needs the model on the phone:
-  `adb push android/models/asr/sherpa-onnx-*-zh-en-* /sdcard/Android/data/com.charactertwin.sheep/files/asr`.
+  `python scripts/get_models.py --phone` (downloads it if needed, then adb push).
   Without fast turn the window still shows your words live (grey) from the same recognizer.
 - **Mic and speaker choice** (2026-12-18, app main screen `🎤 Auto / Sheep / Phone`, only between chats, saved):
   Auto = the sheep's when its audio link is up, else the phone's; Sheep = refuse to start without it; Phone =

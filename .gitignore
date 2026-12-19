@@ -27,5 +27,3 @@ sheep-app/app/build/
 # saved conversations with the sheep (a child's words: private)
 conversations/
 
-# the speech recognizer library for FAST TURN (49 MB, copied from android/app/libs)
-sheep-app/app/libs/*.aar

@@ -1,0 +1,10 @@
+# Python tools (not needed to build the board or the app: their generated files are in git).
+#   python -m venv venv            then  venv\Scripts\pip install -r requirements.txt   (Linux: venv/bin/pip)
+numpy
+pillow
+scipy
+pymeshlab        # scripts/glb_to_model.py, cake_to_model.py: the 3D models -> C
+edge-tts         # scripts/story_voice.py: the cake story voice (free Microsoft voice)
+sherpa-onnx      # tools/sim/sheep_sim.py: speech recognition in the laptop window
+websockets       # tools/sim/sheep_sim.py: the ElevenLabs agent
+pygame           # tools/sim/sheep_sim.py: the window
