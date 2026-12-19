@@ -106,7 +106,15 @@ class Agent(
             .build()
         http.newCall(req).execute().use { r ->
             val body = r.body?.string() ?: ""
-            if (r.code == 401) throw IllegalStateException("Invalid ElevenLabs API key")
+            if (r.code == 401) {
+                // ElevenLabs says why in {"detail":{"status":..,"message":..}}: a wrong key, no permission,
+                // or no credits left all come as 401
+                val why = runCatching {
+                    val d = JSONObject(body).getJSONObject("detail")
+                    listOf(d.optString("status"), d.optString("message")).filter { it.isNotBlank() }.joinToString(": ")
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: body.take(160)
+                throw IllegalStateException("ElevenLabs refused the key (401): $why")
+            }
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code} ${body.take(160)}")
             return JSONObject(body).getString("signed_url")
         }

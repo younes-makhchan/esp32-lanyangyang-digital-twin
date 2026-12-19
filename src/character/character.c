@@ -1254,10 +1254,14 @@ static void procedural(float dt)
 void ch_tick(float dt)
 {
     if (dt < 0) dt = 0;
-    if (dt > 0.1f) dt = 0.1f;
+    if (dt > 0.25f) dt = 0.25f;                          /* real time even at ~10 fps (0.1 played him slow) */
     S.t += dt;
     if (S.feel_wait >= 0 && S.t - S.feel_t >= STATE_MIN_S) feel_now(S.feel_wait);
-    if (S.pend_act != ACT_NONE && (!S.act || S.act_ending || S.t >= S.pend_until)) play_now(S.pend_act, PRIO_FEEL);
+    /* a state's move waiting for the playing one; never cuts the cake scene (it came after: the excited
+     * hop ended the cake early, 2026-12-19): it waits for its end */
+    if (S.pend_act != ACT_NONE && (!S.act || S.act_ending || S.t >= S.pend_until) &&
+        !(S.act && S.act_prio == PRIO_KEEP && !S.act_ending))
+        play_now(S.pend_act, PRIO_FEEL);
     director(dt);
     compose(dt);
     procedural(dt);

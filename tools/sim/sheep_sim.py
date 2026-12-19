@@ -89,6 +89,8 @@ TOOL_DECLS = md_tools()
 FIRST_MESSAGE = md_block('First message')
 # His states: the twelve tags the prompt lets him write ("# 样子标签": one line "- [calm] ..." each)
 STATES = re.findall(r'^- \[(\w+)\]', system_prompt().split('# 样子标签')[1].split('\n## ')[0], re.M)
+CAKE_TAG = 'cake'                         # not a state: a cake the child gave in words falls after his reply (AgentChat)
+CAKE_GIVEN_NOTE = "（小朋友给你的青草蛋糕从天上掉下来了，你接住了，正在大口吃。你已经说过谢谢了，不用再说。）"
 SPEAK_CPS = 4.5                           # his speed, characters a second: when he reaches a tag
 
 
@@ -100,7 +102,7 @@ def read_tags(text):
     for part in re.split(r'(\[[a-zA-Z_ -]+\])', text):
         if part.startswith('[') and part.endswith(']'):
             tag = part[1:-1].strip().lower()
-            if tag in STATES:
+            if tag in STATES or tag == CAKE_TAG:
                 plan.append((n / SPEAK_CPS, tag))
             continue
         clean.append(part)
@@ -504,6 +506,7 @@ class Chat:
         self.film = Film()
         speaker.on_play = self.tape.add
         self.voice_end = self.words_t = self.heard_t = 0.0      # timing log: child stopped speaking, his words arrived
+        self.cake_asked = False                     # [cake] in his reply: drop it when he has finished
         self.tag_plan, self.talk_t0 = [], 0.0  # his state tags still to come (seconds into his speech, state)
         self.him = ''                        # his last reply
         self.tools = ''
@@ -587,6 +590,7 @@ class Chat:
         elif self.phase in ('speaking', 'thinking'):
             self.drop_id = max(self.drop_id, self.audio_id)   # the rest of that reply is not played
             self.interrupt_t = time.time()
+            self.cake_asked = False                        # cut off: no cake
             self.reply_open = False
             self.speaker.stop()
             self.listen()
@@ -654,6 +658,7 @@ class Chat:
         """FAST TURN: you talk over him; his reply stops here (its rest is dropped)."""
         self.drop_id = max(self.drop_id, self.audio_id)
         self.interrupt_t = time.time()
+        self.cake_asked = False                        # cut off: no cake
         self.reply_open = False
         self.speaker.stop()
         self.record('', '*(interrupted him)*')
@@ -795,9 +800,15 @@ class Chat:
             while self.tag_plan and time.time() >= self.talk_t0 + self.tag_plan[0][0]:
                 st = self.tag_plan.pop(0)[1]
                 log('[tag]', st)
-                self.sheep.send('feel=' + st)
+                if st != CAKE_TAG:
+                    self.sheep.send('feel=' + st)
         if self.phase == 'speaking' and not self.speaker.playing() and not self.reply_open:
             self.mute_until = time.time() + 0.15          # his last word still echoes in the room
+            if self.cake_asked:                           # [cake]: his thank-you is over, now it falls
+                self.cake_asked = False
+                log('[cake] tag: the cake falls')
+                self.sheep.send('cake')
+                self.agent_send({"type": "contextual_update", "text": CAKE_GIVEN_NOTE})
             if self.say_only:
                 self.new_turn()
                 self.set_phase('idle')
@@ -927,6 +938,8 @@ class Chat:
             # him (it fired a stale [crying], 2026-12-14)
             if not (self.phase == 'listening' and time.time() - getattr(self, 'interrupt_t', 0) < 2.0):
                 _, self.tag_plan = read_tags(raw)              # timed from his first sound (talk_t0)
+                if any(st == CAKE_TAG for _, st in self.tag_plan):
+                    self.cake_asked = True
             self.him = raw                                     # the window shows the tags (testing); the app hides them
             log('[him]', raw)
             self.record('Him', raw)
@@ -952,6 +965,7 @@ class Chat:
                 self.set_phase('speaking')
         elif t == "interruption":                              # the child talked over him
             self.interrupt_t = time.time()
+            self.cake_asked = False                        # cut off: no cake
             # drop only the reply that was playing: the interruption's own event_id can be higher than
             # the next reply's audio ids (that dropped whole answers, 2026-12-14)
             self.drop_id = max(self.drop_id, self.audio_id)

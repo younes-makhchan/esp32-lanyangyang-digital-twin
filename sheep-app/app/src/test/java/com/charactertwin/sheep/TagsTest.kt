@@ -26,6 +26,14 @@ class TagsTest {
         assertEquals(emptyList<Pair<Long, String>>(), plan)
     }
 
+    @Test fun cakeTagIsKeptButNeverShown() {
+        val (clean, plan) = AgentChat.readTags("[excited] 真的吗？谢谢你！[cake]")
+        assertEquals("真的吗？谢谢你！", clean)
+        assertEquals(listOf("excited", AgentChat.CAKE_TAG), plan.map { it.second })
+        assert(repo("sheep-app/system_prompt.md").contains("[${AgentChat.CAKE_TAG}]")) { "the prompt must teach [cake]" }
+        assert(repo("tools/sim/sheep_sim.py").contains("CAKE_TAG = '${AgentChat.CAKE_TAG}'")) { "the window must know [cake]" }
+    }
+
     @Test fun windowReadsTagsTheSameWay() {
         val py = repo("tools/sim/sheep_sim.py")
         assert(py.contains("SPEAK_CPS = ${AgentChat.SPEAK_CPS}")) { "SPEAK_CPS differs" }

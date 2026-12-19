@@ -72,11 +72,15 @@ class AgentChat(
         val turn = ++tagTurn
         val s = session
         for ((at, st) in plan) {
+            if (st == CAKE_TAG) continue                              // not a state: the cake falls after his words
             val wait = (talkStart + at - System.currentTimeMillis()).coerceAtLeast(0)
             ui.postDelayed({ if (s == session && turn == tagTurn) { feltThisTurn = true; link.feel(st) } }, wait)
         }
     }
     private var pendingNote: String? = null    // a cake that fell before the agent was connected
+    // [cake]: the child gave him a cake in words; it falls when he has finished his thank-you (talkDone)
+    private var cakeAsked = false
+    private var ownCakeAt = 0L                 // when he dropped one himself: its "cake" event needs no answer
 
     // FAST TURN (LocalEars): the phone hears the child and decides when he has finished (after turnSilence s
     // of quiet), then sends his words as text; the agent only thinks and speaks. Set only between chats.
@@ -159,6 +163,12 @@ class AgentChat(
     fun talkDone() {
         if (phase != Phase.SPEAKING && phase != Phase.THINKING) return
         if (replyOpen) return                                  // more is coming
+        if (cakeAsked) {                                       // his thank-you is over: now it falls
+            cakeAsked = false
+            ownCakeAt = System.currentTimeMillis()
+            Log.i(TAG, "[cake] tag: the cake falls")
+            link.cake()
+        }
         if (closing) end("") else listen()
     }
 
@@ -172,6 +182,10 @@ class AgentChat(
     /** The board's button dropped a cake into his hands (he is already catching and eating it on screen).
      *  Listening: he answers at once. Busy talking: he just knows. No chat: just the animation, no chat starts. */
     fun cake(full: Boolean) {
+        if (phase != Phase.IDLE && System.currentTimeMillis() - ownCakeAt < 15000) {
+            agent?.context(if (full) CAKE_GIVEN_FULL_NOTE else CAKE_GIVEN_NOTE)   // he thanked already: no answer
+            return
+        }
         val note = if (full) CAKE_FULL_NOTE else CAKE_NOTE
         when (phase) {
             Phase.IDLE -> return
@@ -192,6 +206,7 @@ class AgentChat(
         out = if (useSheep) sheepVoice else phoneSpeaker
         val s = ++session
         closing = false
+        cakeAsked = false
         dropId = -1
         audioId = -1
         replyOpen = false
@@ -225,6 +240,7 @@ class AgentChat(
         replyOpen = false
         dropId = maxOf(dropId, audioId)                        // the rest of that reply is not played
         interruptAt = System.currentTimeMillis()
+        cakeAsked = false                                      // cut off before his thank-you ended: no cake
         listen()
     }
 
@@ -361,7 +377,10 @@ class AgentChat(
             wordsAt = System.currentTimeMillis()
             val (clean, plan) = readTags(text)
             // the text of a reply that was just cut off arrives after the interruption: its tags must not move him
-            if (!(phase == Phase.LISTENING && wordsAt - interruptAt < 2000)) tagPlan = plan
+            if (!(phase == Phase.LISTENING && wordsAt - interruptAt < 2000)) {
+                tagPlan = plan
+                if (plan.any { it.second == CAKE_TAG }) cakeAsked = true
+            }
             if (replyOpen) playTags()                          // already talking: count from his first sound
             host.sheepText(clean)
         }
@@ -373,6 +392,7 @@ class AgentChat(
             // next reply's audio ids (that dropped whole answers in the window, 2026-12-14)
             dropId = maxOf(dropId, audioId)
             interruptAt = System.currentTimeMillis()
+            cakeAsked = false
             if (phase == Phase.SPEAKING || phase == Phase.THINKING) {
                 out.stop()
                 replyOpen = false
@@ -472,12 +492,15 @@ class AgentChat(
                 clean.append(' ').append(part.trim())
                 spoken += part.count { !it.isWhitespace() }
                 val tag = m.groupValues[1].trim().lowercase()
-                if (tag in STATES) plan.add((spoken / SPEAK_CPS * 1000).toLong() to tag)
+                if (tag in STATES || tag == CAKE_TAG) plan.add((spoken / SPEAK_CPS * 1000).toLong() to tag)
                 last = m.range.last + 1
             }
             clean.append(' ').append(text.substring(last).trim())
             return clean.toString().trim().replace(Regex(" {2,}"), " ") to plan
         }
+
+        /** Not a state: the child gave him a cake (in words); it falls from the sky after his reply. */
+        const val CAKE_TAG = "cake"
 
         val STATES = listOf(
             "calm", "happy", "laughing", "excited", "curious", "confused", "surprised",
@@ -512,6 +535,11 @@ class AgentChat(
         private const val CAKE_NOTE =
             "（小朋友刚刚按了按钮，一块青草蛋糕从天上掉下来，你接住了，正在大口吃。" +
             "用懒羊羊的样子很兴奋地说一两句短短的话，谢谢小朋友。）"
+        /** He asked for it with [cake] and already said thank you: told, not asked to answer. */
+        private const val CAKE_GIVEN_NOTE =
+            "（小朋友给你的青草蛋糕从天上掉下来了，你接住了，正在大口吃。你已经说过谢谢了，不用再说。）"
+        private const val CAKE_GIVEN_FULL_NOTE =
+            "（小朋友给你的青草蛋糕从天上掉下来了，你把它吃掉了，可是你已经吃了好几块，肚子好撑。）"
         private const val CAKE_FULL_NOTE =
             "（小朋友又从天上掉下来一块青草蛋糕，你已经吃了好几块了，肚子好撑。你还是把它吃掉了，" +
             "然后说你吃不下了、好撑、好困。一两句短短的话。）"

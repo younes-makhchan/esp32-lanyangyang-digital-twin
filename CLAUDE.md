@@ -160,6 +160,11 @@ cd tools/preview && make clean && make && ./preview out 4 4 0.2:act=wave 2:emo=h
   precomputed triangles (`cake_gone`, `r3d_tri_hide`), the sponge shows inside (`r3d_tri_inside`); the
   last bite is a gulp (the cake shrinks into his mouth), the empty plate stays, then is put away. The cake
   button with no conversation only plays the animation (window + app). The app's main screen has a **🍰 Drop cake** button (link key `"cake"` -> `sheep_cake()`, same as the board's BOOT button). Renderer: `r3d_flat_mesh`, `r3d_bone_apply`. Tests: `sim_hands`, `sim_points`.
+  **Given in words** (2026-12-19): when the child really gives him a cake the agent ends his thank-you
+  with the tag `[cake]` (prompt rules against false alarms: only a real offer now, ask "真的给我吗？" when
+  unsure); the app / window drop it when his reply has finished playing (`cakeAsked` -> `talkDone`; cut off =
+  no cake) and only tell the agent (`CAKE_GIVEN_NOTE`, contextual). Nothing cuts the cake scene: a state's
+  waiting move waits for its end (it cut the cake after 2.5 s).
 - **Arms** (2026-12-14): Meshy left only a stub (upper arm 20 triangles, forearm 16), so stretched arms
   (yawn, wave) showed a gap between body and hand: `sheep_model.cpp` adds a skin-coloured ellipsoid tube
   on each upper arm (from inside the shoulder wool) and forearm (over the elbow), next to the palms. Check
