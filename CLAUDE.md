@@ -1,7 +1,8 @@
 # CLAUDE.md
 
-Guidance for Claude Code in this repository. **Read "Before you start (Windows)" first** if this is a new
-machine. Last updated 2026-11-16 (moved from a Linux PC to Windows).
+Guidance for Claude Code in this repository. **New machine? Work through `SETUP_TODO.md` first** (a
+step-by-step setup checklist for Windows; tick the boxes as you go). Last updated 2026-12-19 (on the Linux
+PC, before the move to Windows).
 
 ## What this is
 
@@ -14,43 +15,21 @@ that a child (3-10) can talk to. Personal, non-commercial fan project.
   bored, fear, joy), face pictures.
 - **Phone app** (`sheep-app/`, Android, Kotlin, package `com.charactertwin.sheep`, label "Lan Yangyang"):
   connects to an **ElevenLabs Conversational AI agent** (persona, LLM, voice) over WebSocket and bridges the
-  board's mic/speaker to it. The agent moves the sheep with client tool `set_state`.
+  board's mic/speaker to it. The agent moves the sheep with expressive tags in its replies (`[happy]`...).
   The app also has a **🎬 Studio** screen to play every state / phase / body move on the
-  sheep and keep notes per item.
+  sheep and keep notes per item, and a **🍰 Cake mode** (tilt the phone, the cake falls on the board).
 - **Link:** the board joins the phone's **hotspot** after 开始 is pressed on its home screen; the app listens
   on TCP 17380 (was 8080 until 2026-12-18: the phone's com.ryzobee.localtranslate app takes 8080) (JSON lines: state, emotion, actions, mic, hush...) and 17381 (audio frames B/P/M/F up,
   T/M/D down). See `src/phone_link.cpp`, `src/voice.cpp`, `SheepLink.kt`, `SheepAudio.kt`.
 
-## Before you start (Windows) - prepare these
+## Before you start (new machine)
 
-Ask the user for anything missing; never invent keys.
-
-1. **Secrets** (not in git): copy `include/secrets.example.h` to `include/secrets.h` and fill in
-   `WIFI_SSID` / `WIFI_PASSWORD` (the phone hotspot), `ELEVENLABS_AGENT_ID` (`agent_...`) and
-   `ELEVENLABS_API_KEY` (`sk_...`). The user has them on the old PC / in their ElevenLabs account. Both the
-   firmware and the Android build read this one file.
-2. **PlatformIO:** VS Code + PlatformIO extension, or `pip install platformio` (then `pio` is on PATH;
-   on the old Linux PC it was `~/.platformio/penv/bin/pio`). The first build downloads the ESP32 toolchain.
-   `scripts/ensure_ryzobee_symlinks.py` (pre-script) only fixes header case on Linux; on Windows it should do
-   nothing. If it fails creating symlinks, it is safe to skip.
-3. **USB:** the board shows up as a COM port (USB CDC; the old PC used /dev/ttyACM0). If upload cannot find
-   it: `pio device list`, then `pio run -e rootmaker -t upload --upload-port COMx`. Install the ESP32-S3 USB
-   driver only if Windows does not see it.
-4. **Android:** JDK 17 and the Android SDK (Android Studio is easiest). Create `sheep-app/local.properties`
-   (git-ignored) with `sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk`. `adb` is in
-   `<sdk>\platform-tools`. The phone is a Samsung (USB debugging on).
-5. **ElevenLabs agent** (dashboard, not code): system prompt + tool definitions are in
-   `sheep-app/system_prompt.md` (the whole file is the system prompt) and `sheep-app/agent_prompt.md` (first message, dashboard settings; keep the dashboard in sync); audio **PCM 16000 Hz** in and out;
-   language Chinese (+English). README "ElevenLabs agent" has the details.
-6. **Python (only to change the models, face pictures or story voice):** `python -m venv venv`,
-   `venv\Scripts\pip install -r requirements.txt`. The converted model (`src/model_data.*`) is
-   committed, so normal builds do not need this.
-6b. **Big downloads** (not in git): `python scripts/get_models.py` fetches the speech model for FAST TURN
-   (134 MB, official sherpa-onnx release) to `android/models/asr/`; `--phone` also copies it to the phone
-   (adb). The sherpa library `sheep-app/app/libs/sherpa-onnx-2.0.1.aar` is in git (since 2026-12-19). The
-   laptop window (`tools/sim/sheep_sim.py`) uses `arecord` / `aplay`: Linux only for now.
-7. **PC preview (optional, for checking animations/faces before flashing):** `tools/preview` needs `make` +
-   `g++` (MSYS2 or WSL on Windows). Very useful: every visual change was checked there first.
+Follow **`SETUP_TODO.md`** (tools, clone, secrets, board, app, checks, rules). In short: `include/secrets.h`
+(👤 the user's keys, git-ignored, from `include/secrets.example.h`) is the only file to bring by hand;
+`sheep-app/local.properties` is made fresh with the SDK path; everything else is in git or downloaded by
+`scripts/get_models.py`. Generated files (models, cake data, voice lines) are committed, so building the
+board and the app needs no Python. The laptop window (`tools/sim/sheep_sim.py`) is Linux only for now
+(`arecord` / `aplay`).
 
 ## Commands
 
@@ -72,6 +51,10 @@ venv\Scripts\python scripts/glb_to_model.py models/Meshy_AI_Sheep_Child_20261109
 venv/bin/python scripts/cake_to_model.py models/dangao.glb
 # the same cake as pictures for the app's cake mode (24 angles, transparent) -> res/drawable-nodpi/cake_sheet.webp:
 venv/bin/python scripts/cake_sprites.py models/dangao.glb
+# the cake story voice (cached lines; never calls ElevenLabs for a line already in models/story/):
+venv/bin/python scripts/story_voice.py            # --voice edge (default) | eleven; writes cake_story.h + CakeStoryTimes.kt
+# big downloads not in git (the FAST TURN speech model), --phone also copies it to the phone:
+venv/bin/python scripts/get_models.py --phone
 
 # laptop window (the board's sheep + a brain, laptop mic/speaker); see tools/sim/sheep_sim.py
 venv/bin/python tools/sim/sheep_sim.py    # the ElevenLabs agent (default); --brain local = Ollama + sherpa + Edge voice
@@ -100,9 +83,13 @@ cd tools/preview && make clean && make && ./preview out 4 4 0.2:act=wave 2:emo=h
 - `scripts/glb_to_model.py` GLB -> C model: decimation, rig repair (arms freed from wool, ears, jaw),
   **paints the face picture variants** (EYE_/BROW_/MOUTH_VARIANTS) and measures the palms.
 - `src/voice.cpp` Yoke Voice: mic Opus up, PCM down to the speaker, loudness -> mouth, marks.
-- `sheep-app/.../`: `MainActivity` (chat UI), `AgentChat` (conversation controller + tool handling + the
-  emotion/gesture lists), `Agent` (ElevenLabs WebSocket), `StudioPanel`, `SheepLink` / `SheepAudio`,
-  `SheepMic` / `SheepVoice`, `PhoneMic` / `PhoneSpeaker`, `Mind` (drives copy + keyword reactions).
+- `sheep-app/.../`: `MainActivity` (chat UI), `AgentChat` (conversation controller + tags + the cake
+  given in words), `Agent` (ElevenLabs WebSocket), `StudioPanel`, `SheepLink` / `SheepAudio`,
+  `SheepMic` / `SheepVoice`, `PhoneMic` / `PhoneSpeaker`, `Mind` (drives copy + keyword reactions),
+  `LocalEars` (FAST TURN), `CakeMode` (tilt screen), `CakeStory` + `CakeStoryTimes` (the cake story voice).
+- Cake files: `src/cake_data.*` (board mesh, from `scripts/cake_to_model.py`), `src/character/cake_story.h`
+  (story scene times, from `scripts/story_voice.py`), `res/drawable-nodpi/cake_sheet.webp` (app pictures,
+  `scripts/cake_sprites.py`), `res/raw/story_*.pcm` (voice), `models/story/` (cached voice lines).
 - `reactions/` the user's screenshots from the cartoon, one folder per expression (angry, happy, talking,
   idle-listening, scream, sad, sad-pain, upset, shocked, bored, confused, teeth), files named by what they
   show (e.g. `talking/08-grin-thumbs-up.png`): the reference for faces.
@@ -184,8 +171,8 @@ cd tools/preview && make clean && make && ./preview out 4 4 0.2:act=wave 2:emo=h
   default `--voice edge`); his ElevenLabs voice was tried (made once with the user's OK, kept in
   `models/story/NN.pcm`, `--voice eleven`, never ask ElevenLabs again without asking). The script places
   the lines and writes the times to `src/character/cake_story.h` (board) and `CakeStoryTimes.kt` (app), so voice and scene stay in step. Phone loud speaker (USAGE_MEDIA), his
-  mouth from the loudness (`"loud"`). Nothing cuts the cake scene: a state's
-  waiting move waits for its end (it cut the cake after 2.5 s).
+  mouth from the loudness (`"loud"`).
+  Nothing cuts a cake scene: a state's waiting move waits for its end (it cut the cake after 2.5 s).
 - **Arms** (2026-12-14): Meshy left only a stub (upper arm 20 triangles, forearm 16), so stretched arms
   (yawn, wave) showed a gap between body and hand: `sheep_model.cpp` adds a skin-coloured ellipsoid tube
   on each upper arm (from inside the shoulder wool) and forearm (over the elbow), next to the palms. Check
@@ -211,28 +198,34 @@ cd tools/preview && make clean && make && ./preview out 4 4 0.2:act=wave 2:emo=h
   (the screen is built first).
 - **Eyes like the cartoon:** small black **dots** by default; big white eyes only for strong moments
   (startle, scared, food, very excited); `^ ^` for shy / lick / laugh; heavy lid over half a dot for sleepy.
-- Tools, not ElevenLabs audio tags (tested: the agent used tools reliably; tags not needed now).
 - The agent never corrects a child who mishears his name (羊羊 -> 娘娘); he just answers.
 - App UI text in English; agent prompt in Chinese. The "# Guardrails" section was removed from the prompt
   by the user (2026-12-14); do not add it back without asking.
 
 ## Where we are / next steps
 
-Done last (2026-11-18): **expression system** (`src/character/expr.c`): 27 faces; all 7 eyes, 5 brows,
-12 mouths in use. Talking cycles the face's own mouths by syllable size; faces re-pick every 2.5-5 s
-(talk), 2-4.5 s (listen), 5-11 s (idle). **Peaks**: scared 3 -> terror (ring eyes + scream) 1.4 s, then
-scared (big eyes, teeth, chattering in shiver); angry 3 -> shout 1.1 s then furious (squeezed eyes,
-clenched teeth); surprise -> shocked. Stressed words / listening nods flash the brows up. New gestures
-`fist`, `plead`, `chin` (played by the expression while talking / listening; in the studio BODY list).
-His arms are too short to reach the middle of the body: gestures happen at his sides. Checked in the PC
-preview only; **not flashed / not tried on the board yet**. Next:
+**State on 2026-12-19** (everything below is committed and pushed, flashed on the board, installed on the
+phone):
 
-1. Try the expressions on the board, tune with the user (which faces per mood, how often they change).
-2. A "Face" section in the studio to flip through every picture.
-3. Syllable timing from ElevenLabs alignment (`audio_event.alignment`: chars + start times per chunk;
-   1 Chinese character = 1 syllable) sent as 'M' marks in the audio stream; measure the speaker delay.
-4. Open: echo when using the phone's own speaker + mic (agent hears himself): delay mic reopen ~0.5 s,
-   AudioTrack USAGE_VOICE_COMMUNICATION. Cloned voice sounds girly: try ElevenLabs Voice Remix / Voice Design.
+- Board: 3D sheep at ~10 fps, no screen sleep, no finger rotation (tap only), expressions / states / drives,
+  the cake (normal 6.2 s scene: excited -> happy -> excited, eats; story scene for cake mode), a `hungry`
+  move. Link on ports 17380 / 17381.
+- App: talk to him (ElevenLabs agent with expressive tags; FAST TURN optional; mic Auto / Sheep / Phone),
+  the cake given in words (`[cake]` tag), 🍰 cake mode with the tilt and the voiced cake story, 🎬 studio.
+- Last checked by the user: cake mode + story (Microsoft voice, 5 lines) — asked for the hungry look, the
+  story timing, the Microsoft voice over ElevenLabs's; all done. The user records videos with cake mode.
+
+**Open / next** (ask the user which first):
+
+1. Move to the Windows PC (`SETUP_TODO.md`); maybe port the laptop window to Windows (`sounddevice`).
+2. The ElevenLabs API key was refused once (401) on 2026-12-18; the user fixed it. If talking fails again,
+   the app now shows ElevenLabs' reason.
+3. Paste `sheep-app/system_prompt.md` into the ElevenLabs dashboard after every prompt change (the `[cake]`
+   rules were added 2026-12-19).
+4. Older ideas, not started: a "Face" section in the studio to flip through every picture; syllable timing
+   from ElevenLabs alignment (`audio_event.alignment`) as 'M' marks; echo with the phone's own speaker +
+   mic; the cloned voice sounds a bit girly (ElevenLabs Voice Remix / Voice Design); hide / plead / chin
+   hands still stay at his sides (no arm targets).
 
 - **Speed on the board** (2026-12-18): serial log every 10 s `[sheep] N fps, us/frame (pose, transform,
   raster)` (log_i: `Serial.printf` goes to the native USB port, which is not connected; the CH343 port
